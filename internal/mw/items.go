@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -312,7 +313,7 @@ func addItem(path string, w *Workspace, args []string) error {
 	if len(pos) < 2 {
 		return errors.New("usage: mw add KIND TITLE...")
 	}
-	if err := allowOptions(o, "tenant", "session", "parent", "wave", "body", "acceptance", "status", "ticket", "node", "cost"); err != nil {
+	if err := allowOptions(o, "tenant", "session", "parent", "wave", "body", "acceptance", "status", "ticket", "node", "cost", "dry-run"); err != nil {
 		return err
 	}
 	t, err := selectTenant(w, o)
@@ -369,6 +370,11 @@ func addItem(path string, w *Workspace, args []string) error {
 	it := Item{Ticket: ticket, ID: t.nextID(prefix), Kind: kind,
 		Title: strings.Join(pos[1:], " "), Status: status, Parent: parent,
 		Body: o["body"], Acceptance: o["acceptance"], Node: route, Cost: costN, Created: now, Updated: now}
+	if o["dry-run"] == "true" { // nothing is saved; nextID only bumped the in-memory counter
+		fmt.Printf("dry-run: would add (nothing written)\ntenant: %s\nid: %s\nkind: %s\ntitle: %s\nstatus: %s\nparent: %s\nwave: %s\nbody: %s\nacceptance: %s\ncost: %d\nticket: %s\nnode: %s\n",
+			t.Slug, it.ID, kind, it.Title, status, parent, o["wave"], it.Body, it.Acceptance, it.Cost, it.Ticket, it.Node)
+		return nil
+	}
 	if status == "done" && kind != "prompt" {
 		it.Judged = "ungated"
 	}
@@ -763,6 +769,9 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 	}
 	var evidence []string
 	judgeOn := false
+	if to == "done" && it.Status == "done" && len(evPaths) == 0 {
+		return nil, nil, fmt.Errorf("%s is already done; nothing changed (mw reopen it first to close it again)", it.ID)
+	}
 	if to == "done" {
 		for _, child := range t.Items {
 			if child.Parent == it.ID && child.Status != "done" {
@@ -772,14 +781,20 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 		gs := gateStates(w, t)
 		judgeOn = byName(gs, "judge").Effective
 		var copied []string
+		var rollback func()
 		if len(evPaths) > 0 {
+			before := listEvidenceFiles(evidenceFolder(w, t, it.ID))
 			if copied, err = copyEvidence(evPaths, evidenceFolder(w, t, it.ID)); err != nil {
 				return nil, nil, err
 			}
 			evidence = copied
+			rollback = func() { removeNewEvidence(evidenceFolder(w, t, it.ID), before) }
 		}
 		if byName(gs, "evidence").Effective && it.Kind != "prompt" && noEvidence == "" {
 			if evidence, err = checkEvidence(w, t, it.ID); err != nil {
+				if rollback != nil {
+					rollback() // refused: leave no copied files behind
+				}
 				recordGatesSeen(path, w, t)
 				return nil, nil, err
 			}
@@ -1506,4 +1521,25 @@ func (t *Tenant) nextID(prefix string) string {
 	n++
 	t.Next[prefix] = n
 	return fmt.Sprintf("%s-%03d", prefix, n)
+}
+
+// listEvidenceFiles returns the set of regular files under dir (empty when dir is missing).
+func listEvidenceFiles(dir string) map[string]bool {
+	m := map[string]bool{}
+	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			m[p] = true
+		}
+		return nil
+	})
+	return m
+}
+
+// removeNewEvidence deletes files under dir that were not in before (a refused done must not leave its copies).
+func removeNewEvidence(dir string, before map[string]bool) {
+	for p := range listEvidenceFiles(dir) {
+		if !before[p] {
+			_ = os.Remove(p)
+		}
+	}
 }

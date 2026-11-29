@@ -593,8 +593,8 @@ Print a minimal embedded prompt to paste into an assistant. Retrieval changes no
 session: exit code 3 when the session NAME already exists (-j prints {"error":"session_exists","session":NAME}).
 --headless drops the Setup block, Loop, folders hint and reply format (a runner handles those) and
 says the item is already claimed.`,
-		"add": `mw add KIND TITLE... [-t SLUG] [-p ID] [-w WAVE] [-b TEXT] [-c TEXT] [-S STATUS] [--ticket KEY] [--node NAME|any] [--cost N]
-Add work in inbox. KIND: prompt, story, task, spike, bug, or chore. -c is the
+		"add": `mw add KIND TITLE... [-t SLUG] [-p ID] [-w WAVE] [-b TEXT] [-c TEXT] [-S STATUS] [--ticket KEY] [--node NAME|any] [--cost N] [--dry-run]
+Add work in inbox. --dry-run prints the row and next ID and writes nothing. KIND: prompt, story, task, spike, bug, or chore. -c is the
 acceptance check (long form --acceptance). -S done is
 refused while the evidence or judge gate is on.
 Example: mw add task "Build index" -p STR-001`,

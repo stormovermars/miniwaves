@@ -462,6 +462,23 @@ func copyFile(src, dst string) error {
 	return out.Close()
 }
 
+// insideDir reports whether p is dir itself or lies inside it (symlinks resolved).
+func insideDir(p, dir string) bool {
+	rp, err1 := filepath.EvalSymlinks(p)
+	rd, err2 := filepath.EvalSymlinks(dir)
+	if err1 != nil || err2 != nil {
+		return false
+	}
+	if a, e := filepath.Abs(rp); e == nil {
+		rp = a
+	}
+	if a, e := filepath.Abs(rd); e == nil {
+		rd = a
+	}
+	rel, err := filepath.Rel(rd, rp)
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 // copyEvidence copies files (or the files of folders, recursively, skipping
 // junk and symlinks inside folders) into dest. Every path is checked and every
 // destination name planned before anything is copied; two sources landing on
@@ -470,6 +487,7 @@ func copyEvidence(paths []string, dest string) ([]string, error) {
 	type job struct{ src, dst, rel string }
 	var jobs []job
 	seen := map[string]string{}
+	inPlace := false
 	add := func(src, rel string) error {
 		if prev, dup := seen[rel]; dup {
 			return fmt.Errorf("--evidence: %s and %s would both become %s", prev, src, rel)
@@ -487,6 +505,10 @@ func copyEvidence(paths []string, dest string) ([]string, error) {
 		info, err := os.Stat(p)
 		if err != nil {
 			return nil, fmt.Errorf("evidence path %s: %v", p, err)
+		}
+		if insideDir(p, dest) { // already in the evidence folder: accept in place
+			inPlace = true
+			continue
 		}
 		if !info.IsDir() {
 			if err := add(p, filepath.Base(p)); err != nil {
@@ -517,6 +539,9 @@ func copyEvidence(paths []string, dest string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
+	}
+	if len(jobs) == 0 && inPlace {
+		return nil, nil
 	}
 	if len(jobs) == 0 {
 		return nil, errors.New("--evidence: no files found to copy")
