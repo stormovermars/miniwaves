@@ -437,10 +437,15 @@ func splitEvidenceArgs(args []string) ([]string, []string, error) {
 	return rest, paths, nil
 }
 
+// copyFile copies src to dst and never overwrites: an existing dst that is
+// the same file as src is a no-op, any other existing dst is an error.
 func copyFile(src, dst string) error {
-	if a, e1 := filepath.Abs(src); e1 == nil {
-		if b, e2 := filepath.Abs(dst); e2 == nil && a == b {
-			return nil
+	if si, e1 := os.Stat(src); e1 == nil {
+		if di, e2 := os.Stat(dst); e2 == nil {
+			if os.SameFile(si, di) {
+				return nil
+			}
+			return fmt.Errorf("--evidence: %s already exists in the evidence folder; not overwriting it (rename the source or remove the old file)", dst)
 		}
 	}
 	in, err := os.Open(src)
@@ -451,32 +456,44 @@ func copyFile(src, dst string) error {
 	if err := os.MkdirAll(filepath.Dir(dst), 0755); err != nil {
 		return err
 	}
-	out, err := os.Create(dst)
+	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0644)
 	if err != nil {
 		return err
 	}
 	if _, err := io.Copy(out, in); err != nil {
 		out.Close()
+		os.Remove(dst)
 		return err
 	}
-	return out.Close()
+	if err := out.Close(); err != nil {
+		os.Remove(dst)
+		return err
+	}
+	return nil
 }
 
-// insideDir reports whether p is dir itself or lies inside it (symlinks resolved).
+// insideDir reports whether p is dir itself or lies inside it. It compares
+// inodes (os.SameFile) up the parent chain, so case variants, symlinks and
+// hardlinked folders all count.
 func insideDir(p, dir string) bool {
-	rp, err1 := filepath.EvalSymlinks(p)
-	rd, err2 := filepath.EvalSymlinks(dir)
-	if err1 != nil || err2 != nil {
+	di, err := os.Stat(dir)
+	if err != nil {
 		return false
 	}
-	if a, e := filepath.Abs(rp); e == nil {
-		rp = a
+	cur, err := filepath.Abs(p)
+	if err != nil {
+		return false
 	}
-	if a, e := filepath.Abs(rd); e == nil {
-		rd = a
+	for {
+		if fi, e := os.Stat(cur); e == nil && os.SameFile(fi, di) {
+			return true
+		}
+		up := filepath.Dir(cur)
+		if up == cur {
+			return false
+		}
+		cur = up
 	}
-	rel, err := filepath.Rel(rd, rp)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // copyEvidence copies files (or the files of folders, recursively, skipping
@@ -548,9 +565,16 @@ func copyEvidence(paths []string, dest string) ([]string, error) {
 	}
 	sort.Slice(jobs, func(a, b int) bool { return jobs[a].rel < jobs[b].rel })
 	var out []string
+	var made []string
 	for _, j := range jobs {
+		if _, e := os.Stat(j.dst); e != nil { // not there yet: this copy creates it
+			made = append(made, j.dst)
+		}
 		if err := copyFile(j.src, j.dst); err != nil {
-			return out, err
+			for _, f := range made { // a failed batch leaves nothing behind
+				_ = os.Remove(f)
+			}
+			return nil, err
 		}
 		size := int64(0)
 		if fi, e := os.Stat(j.dst); e == nil {

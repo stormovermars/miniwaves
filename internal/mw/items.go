@@ -782,6 +782,19 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 		judgeOn = byName(gs, "judge").Effective
 		var copied []string
 		var rollback func()
+		if it.Status == "done" { // done-on-done with --evidence: attach only, no re-close
+			if _, err := copyEvidence(evPaths, evidenceFolder(w, t, it.ID)); err != nil {
+				return nil, nil, err
+			}
+			if files, err := checkEvidenceFiles(w, t, it.ID); err == nil {
+				it.Evidence = files
+			}
+			it.Updated = time.Now().UTC().Format(time.RFC3339)
+			if err := save(path, w); err != nil {
+				return nil, nil, err
+			}
+			return t, it, nil
+		}
 		if len(evPaths) > 0 {
 			before := listEvidenceFiles(evidenceFolder(w, t, it.ID))
 			if copied, err = copyEvidence(evPaths, evidenceFolder(w, t, it.ID)); err != nil {
@@ -1526,6 +1539,9 @@ func (t *Tenant) nextID(prefix string) string {
 // listEvidenceFiles returns the set of regular files under dir (empty when dir is missing).
 func listEvidenceFiles(dir string) map[string]bool {
 	m := map[string]bool{}
+	if r, e := filepath.EvalSymlinks(dir); e == nil {
+		dir = r // WalkDir does not descend a symlinked root
+	}
 	_ = filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err == nil && !d.IsDir() {
 			m[p] = true
