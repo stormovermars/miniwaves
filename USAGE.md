@@ -119,7 +119,7 @@ mw session list [-t SLUG] [-j] [-v] | stop NAME [--release]
 mw session reap [-t SLUG | -A] [--older-than DUR] [--except NAME,NAME] [-n|--dry-run] [-j]
 mw get-prompt session NAME [-t SLUG] [-a ROLE] [--headless] [-j]   # exit 3 if NAME exists
 mw get-prompt dispatcher|coach|newsdesk [NAME] [--job ID] [-j]
-mw add KIND TITLE... [-t SLUG] [-p ID] [-w WAVE] [-b TEXT] [-c TEXT] [--ticket KEY]
+mw add KIND TITLE... [-t SLUG] [-p ID] [-w WAVE] [-b TEXT] [-c TEXT] [--ticket KEY] [--dry-run]   # --dry-run prints the row, writes nothing
 mw edit ID [-c TEXT] [-b TEXT] [-p PARENT|-] [ticket=KEY]   # -c under a session only while acceptance is empty
 mw gate [-t SLUG] [-j] | mw gate level trust|proof|spec|judged [-t SLUG] [--workspace] [--by NAME] | mw gate evidence|acceptance|judge on|off|auto [--by NAME] [--workspace]
 mw check [-t SLUG] [-j]   # parents in inbox/ready with children doing or done
@@ -144,7 +144,7 @@ mw reopen ID [-t SLUG] [-m REASON]   # back to inbox; optional -m REASON is kept
 mw ready|reopen ID [-t SLUG] [-s NAME]
 mw start ID [-t SLUG] [-s NAME] [-a ROLE]   # inbox/ready only (or your own item); -a ROLE registers a missing session with that role
 mw block ID REASON... [--on ID] [-t SLUG] [-s NAME]
-mw done ID VERIFICATION... [--evidence PATH]... [--no-evidence REASON] [-t SLUG] [-s NAME]
+mw done ID VERIFICATION... [--evidence PATH]... [--no-evidence REASON] [-t SLUG] [-s NAME]   # PATH inside the evidence folder is kept in place; never overwrites; fails on a done row (with --evidence: attach only)
 mw wave create TITLE... [-t SLUG] [-p WAVE] [-b TEXT]
 mw wave add|remove WAVE ID... [-t SLUG]
 mw wave step WAVE KEY=NOTE [KEY=NOTE...] [--na] [-t SLUG]   # several steps per call, all-or-nothing

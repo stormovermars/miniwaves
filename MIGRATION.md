@@ -106,3 +106,7 @@ No schema change (still 9), no migration step. Fleets: `mw node`, `mw fleet`, ro
 ## 0.3.24
 
 No schema change (still 9), no migration step. `mw ask ID QUESTION --option A --option B` asks a closed question with 2 to 4 options; the ask event stores them in an optional `options` field. An event now keeps JSON fields this mw does not know when the board is saved, so run 0.3.24 on every computer that shares a board (an older mw drops `options`).
+
+## 0.3.25
+
+No schema change (still 9), no migration step. `mw done` on a row that is already done now exits 1 instead of re-closing it; scripts that relied on the silent re-close must check the state first (or pass `--evidence` to only attach files).
