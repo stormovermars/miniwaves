@@ -399,6 +399,8 @@ func scopeOf(w *Workspace, args []string) scope {
 		single = true
 	case "archive":
 		single = o["tenant"] != ""
+	case "restore", "unarchive":
+		single = true
 	case "gate":
 		single = hasT
 		idx = !hasT

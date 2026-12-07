@@ -80,7 +80,7 @@ func archiveCommand(path string, w *Workspace, args []string) error {
 		return err
 	}
 	if len(pos) != 0 {
-		return fmt.Errorf("unexpected argument %q", pos[0])
+		return archiveItems(path, w, o, pos)
 	}
 	if err := allowOptions(o, "tenant", "days", "dry-run"); err != nil {
 		return err

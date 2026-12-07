@@ -427,7 +427,7 @@ func filtered(t *Tenant, o map[string]string) []Item {
 	return out
 }
 
-func listItems(w *Workspace, args []string) error {
+func listItems(path string, w *Workspace, args []string) error {
 	o, pos, err := options(args)
 	if err != nil {
 		return err
@@ -453,6 +453,9 @@ func listItems(w *Workspace, args []string) error {
 	t, err := selectTenant(w, o)
 	if err != nil {
 		return err
+	}
+	if o["archived"] == "true" {
+		return listArchived(t, o, limit)
 	}
 	items := filtered(t, o)
 	var waves []Item
@@ -561,6 +564,7 @@ func showItem(path string, w *Workspace, args []string) error {
 		return err
 	}
 	verbose := o["verbose"] == "true" && o["json"] != "true" // -j ignores -v
+	archived := false
 	it, err := itemByID(t, pos[0])
 	if err != nil {
 		ai, ok := archivedItem(path, t.Slug, pos[0])
@@ -568,8 +572,12 @@ func showItem(path string, w *Workspace, args []string) error {
 			return err
 		}
 		it = &ai
+		archived = true
 	}
 	d := briefOf(w, t, *it, verbose)
+	if archived {
+		d.Archived, d.ArchivedFrom, d.ArchivedAt, d.ArchivedReason = true, archivedFromOf(*it), archivedAtOf(*it), archiveReasonOf(*it)
+	}
 	full := o["full"] == "true"
 	if full && len(it.Events) > 0 {
 		d.Events = it.Events // --full: every event, notes uncut
@@ -643,7 +651,7 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 	if err != nil {
 		if command == "reopen" {
 			if _, ok := archivedItem(path, t.Slug, pos[0]); ok {
-				return nil, nil, fmt.Errorf("%s is archived (no unarchive)", strings.ToUpper(pos[0]))
+				return nil, nil, fmt.Errorf("%s is archived (mw restore brings it back)", strings.ToUpper(pos[0]))
 			}
 		}
 		return nil, nil, err

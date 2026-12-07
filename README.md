@@ -35,6 +35,7 @@ mw next -j                               # assistant: take the full brief of the
 mw start TSK-001 -a builder              # claim it (or: mw next --claim -j)
 mw done TSK-001 "tests pass" --evidence out.png     # or: mw block TSK-001 "question"
 mw board -A                              # everyone: progress across tenants
+mw archive -t app TSK-004 --reason "dropped"   # park an item from any state; mw restore -t app TSK-004 brings it back
 ```
 
 Static page: `mw board --html` (see USAGE.md). Storage is per tenant (`.miniwaves.json` index + `.miniwaves/<slug>.json`). Git belongs to the coding agent: commit `.miniwaves.json` and `.miniwaves/` with your code changes and resolve board conflicts in git like any file. `mw init` keeps the lock files out of git.

@@ -15,7 +15,7 @@ func TestReopenArchivedRefused(t *testing.T) {
 	runAll(t, []string{"init", "App"}, []string{"add", "task", "old", "-S", "ready"}, []string{"start", "TSK-001"},
 		[]string{"done", "TSK-001", "ok", "--no-evidence", "t"}, []string{"archive", "--days", "0"})
 	err := run([]string{"reopen", "TSK-001"})
-	if err == nil || !strings.Contains(err.Error(), "TSK-001 is archived (no unarchive)") {
+	if err == nil || !strings.Contains(err.Error(), "TSK-001 is archived (mw restore") {
 		t.Fatalf("got %v", err)
 	}
 }

@@ -33,7 +33,7 @@ var validOptions = map[string]bool{
 	"path": true, "body": true, "acceptance": true, "kind": true,
 	"status": true, "limit": true, "json": true, "all": true, "verbose": true,
 	"na": true, "wave": true, "by": true, "no-evidence": true, "evidence-gap": true, "workspace": true, "na-rest": true, "dry-run": true,
-	"since": true, "since-file": true, "follow": true, "exec": true, "poll": true, "kit": true, "job": true, "claim": true, "headless": true, "release": true, "full": true, "force": true, "older-than": true, "except": true, "prompt": true, "days": true, "html": true, "md": true, "out": true, "explain": true, "plugins": true, "ticket": true, "format": true, "width": true, "message": true, "on": true, "claude-session": true, "answerer": true, "to": true, "id": true, "resets": true, "changed": true, "cost": true, "item": true, "left": true, "node": true, "idle": true, "at": true, "accept": true, "action": true, "grep": true, "option": true,
+	"since": true, "since-file": true, "follow": true, "exec": true, "poll": true, "kit": true, "job": true, "claim": true, "headless": true, "release": true, "full": true, "force": true, "older-than": true, "except": true, "prompt": true, "days": true, "html": true, "md": true, "out": true, "explain": true, "plugins": true, "ticket": true, "format": true, "width": true, "message": true, "on": true, "claude-session": true, "answerer": true, "to": true, "id": true, "resets": true, "changed": true, "cost": true, "item": true, "left": true, "node": true, "idle": true, "at": true, "accept": true, "action": true, "grep": true, "option": true, "reason": true, "with-children": true,
 }
 
 // exitError carries a specific exit code. quiet means the details were already printed
@@ -205,7 +205,7 @@ func normalizeArgs(args []string) []string {
 	}
 	if len(args) > 1 {
 		switch args[0] {
-		case "show", "note", "done", "start", "ready", "block", "reopen", "edit", "accept", "reject", "judge", "ask", "answer":
+		case "show", "note", "done", "start", "ready", "block", "reopen", "edit", "accept", "reject", "judge", "ask", "answer", "restore", "unarchive":
 			if m := qualifiedID.FindStringSubmatch(args[1]); m != nil {
 				out := append([]string{args[0], m[2]}, args[2:]...)
 				if !hasFlag(args[2:], "-t") && !hasFlag(args[2:], "--tenant") {
@@ -373,7 +373,7 @@ func dispatch(path string, w *Workspace, args []string) error {
 	case "add":
 		return addItem(path, w, args[1:])
 	case "list", "ls":
-		return listItems(w, args[1:])
+		return listItems(path, w, args[1:])
 	case "show":
 		return showItem(path, w, args[1:])
 	case "ready", "start", "block", "done", "reopen":
@@ -416,6 +416,8 @@ func dispatch(path string, w *Workspace, args []string) error {
 		return boardCommand(path, w, args[1:])
 	case "archive":
 		return archiveCommand(path, w, args[1:])
+	case "restore", "unarchive":
+		return restoreCommand(path, w, args[1:])
 	case "context":
 		return contextCommand(w, args[1:])
 	case "node":
@@ -806,10 +808,18 @@ acceptance"). -j prints null (exit 0) when nothing is ready, and adds gates and 
 mw start -a ROLE) and prints the same JSON plus "claimed": true; with --prompt (and -j) the JSON also
 carries "prompt", the headless session prompt for role -a, so a runner needs no get-prompt call.`,
 		"archive": `mw archive [--days N] [-t SLUG] [--dry-run]
-Move done items older than N days (default 30) with their events into .miniwaves/<slug>.archive.json next
-to the tenant file. Waves and parents with open children stay. show ID still finds archived items; board
-totals keep counting them ("DONE (n, +N archived)"). Archived items leave mw log and today counts,
-and cannot be reopened (no unarchive). Without -t every tenant.`,
+mw archive -t SLUG ID [ID...] [--reason TEXT] [--with-children]
+Bulk form: move done items older than N days (default 30) with their events into .miniwaves/<slug>.archive.json
+next to the tenant file. Waves and parents with open children stay. Without -t every tenant.
+Per-item form (-t required): archive the named items from ANY state (inbox, ready, doing, blocked, done);
+an "archive" event records the previous state, who, when and --reason. A parent or wave with children still on
+the board is refused unless --with-children archives them too. A claimed doing item is archived and its claim
+cleared (a warning names the session). show ID still finds archived items ("archived (was: STATE)"); board
+totals are unchanged (only done items count as "+N archived"). Archived items leave mw log and today counts
+and cannot be reopened: mw restore brings them back. mw list --archived lists them.`,
+		"restore": `mw restore -t SLUG ID [ID...]      (alias: unarchive)
+Bring archived items back into the tenant file with the state they had when archived (bulk-archived done items
+come back done). An item that was doing comes back ready, unclaimed. An "restore" event is recorded.`,
 		"board": `mw board [-t SLUG | -A] [-v] [-j]
 mw board --html [-o PATH]   one static page for all tenants (no JS); PATH defaults to publish.html
 ("publish": {"html": PATH, "auto": true, "interval": 60} in .miniwaves.json regenerates it after a write when the
@@ -887,6 +897,7 @@ Usage:
   mw board [-t SLUG | -A] [-v] [-j] | mw board --html [-o PATH] | mw board --md [--job ID] [-o PATH|-]
   mw fanfare [on|off|stop|test|use NAME|set KEY=VALUE...]   sounds when a wave closes or a tenant is finished
   mw archive [--days N] [-t SLUG] [--dry-run]
+  mw archive -t SLUG ID... [--reason TEXT] [--with-children]   |   mw restore -t SLUG ID...
   mw context [-t SLUG] [-s NAME] [-j]
   mw drive send|recv|resume|status|check ...   session-to-session drives (mw help drive)
 
@@ -1146,7 +1157,7 @@ func options(args []string) (map[string]string, []string, error) {
 		if key == "" || !validOptions[key] {
 			return nil, nil, fmt.Errorf("unknown option %s", a)
 		}
-		if key == "json" || key == "explain" || key == "all" || key == "verbose" || key == "na" || key == "evidence-gap" || key == "workspace" || key == "dry-run" || key == "release" || key == "full" || key == "force" || key == "claim" || key == "headless" || key == "prompt" || key == "html" || key == "md" || key == "archived" || key == "follow" || key == "exec" || key == "accept" || key == "changed" {
+		if key == "json" || key == "explain" || key == "all" || key == "verbose" || key == "na" || key == "evidence-gap" || key == "workspace" || key == "dry-run" || key == "release" || key == "full" || key == "force" || key == "claim" || key == "headless" || key == "prompt" || key == "html" || key == "md" || key == "archived" || key == "with-children" || key == "follow" || key == "exec" || key == "accept" || key == "changed" {
 			o[key] = "true"
 			continue
 		}

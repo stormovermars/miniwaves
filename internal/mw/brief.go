@@ -236,6 +236,10 @@ type briefDoc struct {
 	Events         []Event     `json:"events"`
 	Created        string      `json:"created,omitempty"`
 	Updated        string      `json:"updated,omitempty"`
+	Archived       bool        `json:"archived,omitempty"`
+	ArchivedFrom   string      `json:"archivedFrom,omitempty"`
+	ArchivedAt     string      `json:"archivedAt,omitempty"`
+	ArchivedReason string      `json:"archivedReason,omitempty"`
 }
 
 const eventsTail = 5
@@ -326,7 +330,11 @@ func printBriefFull(d briefDoc, verbose, full bool) {
 	if verbose {
 		stamp = func(s string) string { return s }
 	}
-	fmt.Printf("%s  %s  %s  %s\n", d.ID, d.Type, d.State, d.Title)
+	state := d.State
+	if d.Archived {
+		state = "archived (was: " + d.ArchivedFrom + ")"
+	}
+	fmt.Printf("%s  %s  %s  %s\n", d.ID, d.Type, state, d.Title)
 	var meta []string
 	for _, kv := range [][2]string{{"parent", d.Parent}, {"wave", d.Wave}, {"session", d.Session}} {
 		if kv[1] != "" {

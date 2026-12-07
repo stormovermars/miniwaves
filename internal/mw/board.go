@@ -27,30 +27,32 @@ var kinds = map[string]string{
 var statuses = map[string]bool{"inbox": true, "ready": true, "doing": true, "blocked": true, "done": true}
 
 type Item struct {
-	ID         string   `json:"id"`
-	Kind       string   `json:"kind"`
-	Title      string   `json:"title"`
-	Status     string   `json:"status"`
-	Parent     string   `json:"parent,omitempty"`
-	Wave       string   `json:"wave,omitempty"`
-	Assignee   string   `json:"session,omitempty"`
-	Body       string   `json:"body,omitempty"`
-	Acceptance string   `json:"acceptance,omitempty"`
-	Note       string   `json:"note,omitempty"`
-	Notes      []string `json:"notes,omitempty"`
-	Steps      []Step   `json:"steps,omitempty"`
-	Evidence   []string `json:"evidence,omitempty"`  // "relative/path size", recorded at done
-	Judged     string   `json:"judged,omitempty"`    // RFC3339 | ungated
-	By         string   `json:"by,omitempty"`        // session at done
-	JudgedBy   string   `json:"judged_by,omitempty"` // human at accept
-	Attempts   int      `json:"attempts,omitempty"`
-	Events     []Event  `json:"events,omitempty"`     // activity log, appended by every state-changing command
-	Ticket     string   `json:"ticket,omitempty"`     // optional tracker ticket in canonical form (see tracker.go)
-	Node       string   `json:"node,omitempty"`       // route: the node that may take it, or any (mw edit ID node=)
-	Cost       int      `json:"cost,omitempty"`       // optional estimate in thousands of tokens (mw edit ID cost=N)
-	StartedOn  string   `json:"started_on,omitempty"` // the node that started it (set by mw start when node.name is set)
-	Created    string   `json:"created"`
-	Updated    string   `json:"updated"`
+	ID           string   `json:"id"`
+	Kind         string   `json:"kind"`
+	Title        string   `json:"title"`
+	Status       string   `json:"status"`
+	Parent       string   `json:"parent,omitempty"`
+	Wave         string   `json:"wave,omitempty"`
+	Assignee     string   `json:"session,omitempty"`
+	Body         string   `json:"body,omitempty"`
+	Acceptance   string   `json:"acceptance,omitempty"`
+	Note         string   `json:"note,omitempty"`
+	Notes        []string `json:"notes,omitempty"`
+	Steps        []Step   `json:"steps,omitempty"`
+	Evidence     []string `json:"evidence,omitempty"`  // "relative/path size", recorded at done
+	Judged       string   `json:"judged,omitempty"`    // RFC3339 | ungated
+	By           string   `json:"by,omitempty"`        // session at done
+	JudgedBy     string   `json:"judged_by,omitempty"` // human at accept
+	Attempts     int      `json:"attempts,omitempty"`
+	Events       []Event  `json:"events,omitempty"`        // activity log, appended by every state-changing command
+	Ticket       string   `json:"ticket,omitempty"`        // optional tracker ticket in canonical form (see tracker.go)
+	Node         string   `json:"node,omitempty"`          // route: the node that may take it, or any (mw edit ID node=)
+	Cost         int      `json:"cost,omitempty"`          // optional estimate in thousands of tokens (mw edit ID cost=N)
+	StartedOn    string   `json:"started_on,omitempty"`    // the node that started it (set by mw start when node.name is set)
+	ArchivedFrom string   `json:"archived_from,omitempty"` // archive file only: the state before mw archive ID (empty = done, bulk archive)
+	ArchivedAt   string   `json:"archived_at,omitempty"`   // archive file only: when mw archive ID moved it
+	Created      string   `json:"created"`
+	Updated      string   `json:"updated"`
 
 	extra map[string]json.RawMessage // fields this mw does not know: kept, written back
 }
@@ -77,7 +79,7 @@ func (it *Item) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-var itemJSONKeys = []string{"id", "kind", "title", "status", "parent", "wave", "session", "body", "acceptance", "note", "notes", "steps", "evidence", "judged", "by", "judged_by", "attempts", "events", "ticket", "node", "cost", "started_on", "created", "updated"}
+var itemJSONKeys = []string{"id", "kind", "title", "status", "parent", "wave", "session", "body", "acceptance", "note", "notes", "steps", "evidence", "judged", "by", "judged_by", "attempts", "events", "ticket", "node", "cost", "started_on", "archived_from", "archived_at", "created", "updated"}
 
 // MarshalJSON writes the known fields, then the kept unknown ones.
 func (it Item) MarshalJSON() ([]byte, error) {
