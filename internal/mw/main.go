@@ -819,7 +819,7 @@ totals are unchanged (only done items count as "+N archived"). Archived items le
 and cannot be reopened: mw restore brings them back. mw list --archived lists them.`,
 		"restore": `mw restore -t SLUG ID [ID...]      (alias: unarchive)
 Bring archived items back into the tenant file with the state they had when archived (bulk-archived done items
-come back done). An item that was doing comes back ready, unclaimed. An "restore" event is recorded.`,
+come back done). An item that was doing comes back ready, unclaimed. A "restore" event is recorded.`,
 		"board": `mw board [-t SLUG | -A] [-v] [-j]
 mw board --html [-o PATH]   one static page for all tenants (no JS); PATH defaults to publish.html
 ("publish": {"html": PATH, "auto": true, "interval": 60} in .miniwaves.json regenerates it after a write when the

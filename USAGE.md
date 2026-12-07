@@ -158,7 +158,7 @@ mw next --claim [-s NAME] [-a ROLE] [-t SLUG] [-k KIND] [-j]   # pick + start in
 mw archive [--days N] [-t SLUG] [--dry-run]   # done items older than N days (30) -> .miniwaves/<slug>.archive.json
 mw archive -t SLUG ID... [--reason TEXT] [--with-children]   # archive named items from any state; refuses a parent/wave with children on the board unless --with-children; a claimed doing item loses its claim (warning)
 mw restore -t SLUG ID...   # alias unarchive: back to the previous state (doing -> ready, unclaimed)
-mw list -t SLUG --archived [-j]   # archived items: was, archived date, reason; -j rows have archived, archivedFrom, archivedAt
+mw list -t SLUG --archived [-j]   # archived items: was, archived date, reason; --kind/--status filter (status = previous state); -j rows have tenant, archived, archived_from, archived_at, archived_reason
 mw log [-t SLUG | -A] [--action ACTION] [--grep TEXT] [-n N] [-j]   # activity feed, newest first; --action keeps one action, --grep keeps notes containing TEXT (case-insensitive) and also reads the archive (and, with -A, archived tenants); not with --since/--follow
 mw log [-t SLUG | -A] --since CURSOR|start [-n N] [-j]   # resumable feed, oldest first, plus a next cursor
 mw log [-t SLUG | -A] --follow [--since CURSOR|start] [--poll SEC] [--exec] [-j]   # live feed; --exec runs alerts.exec per alerts.on event

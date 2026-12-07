@@ -78,7 +78,7 @@ func TestArchiveItemFromEachState(t *testing.T) {
 		t.Fatalf("show: %s", out)
 	}
 	m := jsonOut(t, "show", "TSK-004", "-t", "app", "-j")
-	if m["archived"] != true || m["archivedFrom"] != "blocked" || m["archivedAt"] == "" || m["state"] != "blocked" {
+	if m["archived"] != true || m["archived_from"] != "blocked" || m["archived_at"] == "" || m["state"] != "blocked" {
 		t.Fatalf("show -j: %v", m)
 	}
 }
@@ -101,7 +101,7 @@ func TestArchiveListArchived(t *testing.T) {
 		t.Fatalf("json: %v %s", err, js)
 	}
 	for _, r := range rows {
-		if r["archived"] != true || r["archivedFrom"] == "" || r["archivedAt"] == "" {
+		if r["archived"] != true || r["archived_from"] == "" || r["archived_at"] == "" {
 			t.Fatalf("row: %v", r)
 		}
 	}
@@ -219,7 +219,7 @@ func TestRestoreBulkArchivedItem(t *testing.T) {
 		t.Fatalf("bulk archive must not change the format: %+v", a)
 	}
 	// legacy file: no archived_from -> shows and lists as done
-	if m := jsonOut(t, "show", "TSK-001", "-t", "app", "-j"); m["archived"] != true || m["archivedFrom"] != "done" || m["archivedAt"] == "" {
+	if m := jsonOut(t, "show", "TSK-001", "-t", "app", "-j"); m["archived"] != true || m["archived_from"] != "done" || m["archived_at"] == "" {
 		t.Fatalf("legacy show: %v", m)
 	}
 	if out := captureOutput(t, func() { runAll(t, []string{"list", "-t", "app", "--archived"}) }); !strings.Contains(out, "TSK-001") || !strings.Contains(out, "done") {
@@ -322,5 +322,27 @@ func TestArchiveConcurrentWriters(t *testing.T) {
 	w, _ := load(path)
 	if len(a.Items) != 12 || len(w.Tenants[0].Items) != 0 {
 		t.Fatalf("archive %d, board %d", len(a.Items), len(w.Tenants[0].Items))
+	}
+}
+
+// A copy on both sides (a crash between the two writes, or a merge): the newer board copy replaces the archive entry.
+func TestArchiveDuplicateKeepsNewerBoardCopy(t *testing.T) {
+	path := archBoard(t)
+	runAll(t, []string{"add", "task", "work", "-S", "ready"}, []string{"archive", "-t", "app", "TSK-001"})
+	stale, err := os.ReadFile(archivePath(path, "app"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runAll(t, []string{"restore", "-t", "app", "TSK-001"})
+	if err := os.WriteFile(archivePath(path, "app"), stale, 0o600); err != nil { // the crash: archive file still has it
+		t.Fatal(err)
+	}
+	runAll(t, []string{"note", "TSK-001", "IMPORTANT EDIT", "-t", "app"}, []string{"archive", "-t", "app", "TSK-001", "--reason", "again"})
+	a := archived(t, path, "TSK-001")
+	if !strings.Contains(strings.Join(a.Notes, "\n"), "IMPORTANT EDIT") || archiveReasonOf(a) != "again" {
+		t.Fatalf("newer copy lost: %+v", a)
+	}
+	if f, _ := loadArchive(path, "app"); len(f.Items) != 1 {
+		t.Fatalf("duplicate entries: %d", len(f.Items))
 	}
 }

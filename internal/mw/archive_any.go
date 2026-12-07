@@ -128,9 +128,9 @@ func archiveItems(path string, w *Workspace, o map[string]string, ids []string) 
 	}
 	stamp := time.Now().UTC().Format(time.RFC3339)
 	reason := strings.TrimSpace(o["reason"])
-	seen := map[string]bool{}
-	for _, a := range at.Items {
-		seen[a.ID] = true
+	pos := map[string]int{}
+	for i, a := range at.Items {
+		pos[a.ID] = i
 	}
 	var kept []Item
 	moved := 0
@@ -161,7 +161,9 @@ func archiveItems(path string, w *Workspace, o map[string]string, ids []string) 
 		if prev == "done" {
 			t.Archived++
 		}
-		if !seen[it.ID] {
+		if i, dup := pos[it.ID]; dup { // a copy on both sides (crash or merge): the board copy is the newer one
+			at.Items[i] = it
+		} else {
 			at.Items = append(at.Items, it)
 		}
 		moved++
@@ -268,15 +270,16 @@ func restoreCommand(path string, w *Workspace, args []string) error {
 }
 
 type archivedRow struct {
+	Tenant       string `json:"tenant" toon:"tenant"`
 	ID           string `json:"id" toon:"id"`
 	Type         string `json:"type" toon:"type"`
 	State        string `json:"state" toon:"state"` // the state it had before it was archived
 	Title        string `json:"title" toon:"title"`
 	Ticket       string `json:"ticket,omitempty" toon:"ticket,omitempty"`
 	Archived     bool   `json:"archived" toon:"-"`
-	ArchivedFrom string `json:"archivedFrom" toon:"was"`
-	ArchivedAt   string `json:"archivedAt" toon:"archived_at"`
-	Reason       string `json:"reason,omitempty" toon:"reason,omitempty"`
+	ArchivedFrom string `json:"archived_from" toon:"archived_from"`
+	ArchivedAt   string `json:"archived_at" toon:"archived_at"`
+	Reason       string `json:"archived_reason,omitempty" toon:"archived_reason,omitempty"`
 }
 
 // listArchived is mw list -t T --archived: every archived item, all kinds, newest archive first. --kind keeps one kind,
@@ -294,7 +297,7 @@ func listArchived(t *Tenant, o map[string]string, limit int) error {
 		if o["status"] != "" && archivedFromOf(it) != o["status"] {
 			continue
 		}
-		rows = append(rows, archivedRow{it.ID, it.Kind, archivedFromOf(it), compactText(it.Title, 72), it.Ticket, true,
+		rows = append(rows, archivedRow{t.Slug, it.ID, it.Kind, archivedFromOf(it), compactText(it.Title, 72), it.Ticket, true,
 			archivedFromOf(it), archivedAtOf(it), archiveReasonOf(it)})
 	}
 	sort.SliceStable(rows, func(i, j int) bool { return rows[i].ArchivedAt > rows[j].ArchivedAt })

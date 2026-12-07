@@ -138,7 +138,13 @@ func archiveCommand(path string, w *Workspace, args []string) error {
 			seen[it.ID] = true
 		}
 		for _, it := range moved {
-			if !seen[it.ID] {
+			if seen[it.ID] { // a copy on both sides: the board copy is the newer one
+				for i := range at.Items {
+					if at.Items[i].ID == it.ID {
+						at.Items[i] = it
+					}
+				}
+			} else {
 				at.Items = append(at.Items, it)
 			}
 		}

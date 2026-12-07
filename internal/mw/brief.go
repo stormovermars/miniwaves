@@ -237,9 +237,9 @@ type briefDoc struct {
 	Created        string      `json:"created,omitempty"`
 	Updated        string      `json:"updated,omitempty"`
 	Archived       bool        `json:"archived,omitempty"`
-	ArchivedFrom   string      `json:"archivedFrom,omitempty"`
-	ArchivedAt     string      `json:"archivedAt,omitempty"`
-	ArchivedReason string      `json:"archivedReason,omitempty"`
+	ArchivedFrom   string      `json:"archived_from,omitempty"`
+	ArchivedAt     string      `json:"archived_at,omitempty"`
+	ArchivedReason string      `json:"archived_reason,omitempty"`
 }
 
 const eventsTail = 5
