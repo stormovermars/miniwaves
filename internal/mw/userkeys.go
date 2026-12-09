@@ -22,7 +22,7 @@ type userKey struct {
 }
 
 var userGroups = []struct{ ID, Label string }{
-	{"fanfare", "Fanfare"}, {"status", "Chat bar"}, {"discover", "Discovery"}, {"wip", "Work in progress"}, {"node", "Fleet"},
+	{"fanfare", "Fanfare"}, {"status", "Chat bar"}, {"discover", "Discovery"}, {"wip", "Work in progress"}, {"node", "Fleet"}, {"leave", "Leave-alone cue"},
 }
 
 var userKeys = []userKey{
@@ -35,6 +35,11 @@ var userKeys = []userKey{
 	{Name: "node.name", Group: "node", Kind: "name", Default: "", Help: "This computer's node name on a shared board (mw node set NAME)."},
 	{Name: "node.silent", Group: "node", Kind: "int", lo: 5, hi: 1440, Default: "120", Help: "Minutes without a node beat before the node counts as silent."},
 	{Name: "node.stall", Group: "node", Kind: "int", lo: 5, hi: 1440, Default: "240", Help: "Minutes without a log entry before a row in progress counts as stalled."},
+	{Name: "leave.mode", Group: "leave", Kind: "enum", Choices: []string{"off", "audio", "video", "text", "cover"}, Default: "audio", Help: "How the leave-alone cue is delivered when enough planned work is ready (mw leave)."},
+	{Name: "leave.pick", Group: "leave", Kind: "enum", Choices: []string{"random", "man", "woman", "child"}, Default: "random", Help: "Which imported goodbye video or soundtrack to use."},
+	{Name: "leave.min_rows", Group: "leave", Kind: "count", hi: 1000, Default: "6", Help: "Ready rows with an acceptance and an estimate that trigger the cue (0 disables this half)."},
+	{Name: "leave.min_tokens", Group: "leave", Kind: "count", hi: 1000000000, Default: "1000000", Help: "Summed estimate in tokens of those rows that triggers the cue (0 disables this half)."},
+	{Name: "leave.lock", Group: "leave", Kind: "enum", Choices: []string{"off", "on"}, Default: "off", Help: "With mode=cover: lock the Mac screen when the cover is dismissed."},
 }
 
 func init() {
@@ -73,6 +78,8 @@ func (k *userKey) allowed() string {
 	switch k.Kind {
 	case "int":
 		return fmt.Sprintf("%d..%d", k.lo, k.hi)
+	case "count":
+		return fmt.Sprintf("a whole number, %d..%d", k.lo, k.hi)
 	case "list":
 		return "a comma list of " + strings.Join(k.Choices, ", ") + ", all, or none"
 	case "text":
@@ -99,6 +106,12 @@ func (k *userKey) normalize(val string) (string, error) {
 		}
 		return bad()
 	case "int":
+		n, err := strconv.Atoi(strings.TrimPrefix(v, "+"))
+		if err != nil || n < k.lo || n > k.hi {
+			return bad()
+		}
+		return strconv.Itoa(n), nil
+	case "count":
 		n, err := strconv.Atoi(strings.TrimPrefix(v, "+"))
 		if err != nil || n < k.lo || n > k.hi {
 			return bad()

@@ -1,0 +1,575 @@
+package mw
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"math/rand"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+)
+
+// Leave-alone cue (STR-028): when the board holds enough ready, planned work, mw tells the user once to
+// leave the agents alone and go do something else. The trigger is pure board data (ready rows with an
+// acceptance and a cost estimate, summed over all tenants); delivery reuses fanfare's detached player.
+// Settings are per-user keys (leave.*, userkeys.go). Playback never blocks or fails a board command.
+
+const (
+	leaveBundleID = "ro.nfnt.mwkanban"
+	leaveClipSecs = 120
+)
+
+var leaveNames = []string{"man", "woman", "child"}
+
+var leaveVideoExts = map[string]bool{"mov": true, "mp4": true, "m4v": true, "webm": true, "mkv": true}
+
+// leaveBaseLines are the three base lines (Sir's meaning); leaveVariants rephrase them.
+var leaveLines = []string{
+	"The agents have plenty of ready work. Leave them to it and go do something else — see you later, I'll tell you everything that happened.",
+	"The board is full of planned work. Don't disturb the coding assistant: go and do something else, and I'll tell you everything when you are back.",
+	"Everything is lined up and the agents are busy. Step away, do something else — see you later, I'll tell you everything that happened.",
+	"Plenty of ready work with plans. Let the agents run, take a break from the screen — I'll tell you everything that happened.",
+	"The queue is filled and planned. Leave the assistant alone to do its work; go outside, do something else, and come back to the full story.",
+	"There is a lot of work ready for the agents. Don't interrupt them — see you later, I'll tell you all about it.",
+	"The plans are ready and the agents are on it. Go and do something else; I'll tell you everything that happened when you return.",
+	"Nothing needs you right now. Leave the coding assistant working, and do something else for a while — see you later.",
+	"All set: the board is filled with planned work. Let the agents work undisturbed, and I'll report everything afterwards.",
+}
+
+// ---- trigger (pure) ----
+
+// leaveCount is the number of ready, planned rows (a non-empty acceptance and a cost estimate) of the
+// visible tenants and the sum of their estimates in tokens (the cost field is in thousands of tokens).
+func leaveCount(ts []Tenant) (rows, tokens int) {
+	for i := range ts {
+		t := &ts[i]
+		if t.Hidden {
+			continue
+		}
+		for _, it := range t.Items {
+			if it.Status != "ready" || it.Kind == "wave" || it.Cost <= 0 || strings.TrimSpace(effectiveAcceptance(t, it)) == "" {
+				continue
+			}
+			rows++
+			tokens += it.Cost * 1000
+		}
+	}
+	return rows, tokens
+}
+
+// leaveCondition: rows >= minRows or tokens >= minTokens; a limit of 0 disables its half.
+func leaveCondition(rows, tokens, minRows, minTokens int) bool {
+	return minRows > 0 && rows >= minRows || minTokens > 0 && tokens >= minTokens
+}
+
+// leaveStep is the once-per-state rule: fire when the condition is true while armed (then disarm);
+// the condition being false re-arms.
+func leaveStep(armed, cond bool) (fire, nowArmed bool) {
+	if cond && armed {
+		return true, false
+	}
+	if !cond {
+		return false, true
+	}
+	return false, armed
+}
+
+// ---- settings and state ----
+
+type leaveSettings struct {
+	Mode, Pick       string
+	MinRows, MinToks int
+	Lock             bool
+}
+
+func leaveSettingsOf(c UserConfig) leaveSettings {
+	get := func(n string) string {
+		v, _ := userValue(c, userKeyByName(n))
+		return v
+	}
+	num := func(n string) int { v, _ := strconv.Atoi(get(n)); return v }
+	return leaveSettings{Mode: get("leave.mode"), Pick: get("leave.pick"), MinRows: num("leave.min_rows"), MinToks: num("leave.min_tokens"), Lock: get("leave.lock") == "on"}
+}
+
+func userLeaveSettings() leaveSettings {
+	c, _, _, _ := readUserConfig()
+	return leaveSettingsOf(c)
+}
+
+// leaveDir holds the imported videos and extracted soundtracks (var so tests can move it).
+var leaveDir = func() string {
+	d, err := os.UserConfigDir()
+	if err != nil || d == "" {
+		d = os.TempDir()
+	}
+	return filepath.Join(d, "miniwaves", "leave")
+}
+
+// leaveStatePath is the armed flag, next to fanfare's other per-user state (the user cache dir).
+var leaveStatePath = func() string {
+	d, err := os.UserCacheDir()
+	if err != nil || d == "" {
+		return ""
+	}
+	return filepath.Join(d, "miniwaves", "leave-state.json")
+}
+
+type leaveState struct {
+	Fired bool `json:"fired"` // true = disarmed: the cue fired and the condition has not dropped since
+}
+
+func readLeaveState() leaveState {
+	var s leaveState
+	if p := leaveStatePath(); p != "" {
+		if b, err := os.ReadFile(p); err == nil {
+			_ = json.Unmarshal(b, &s)
+		}
+	}
+	return s
+}
+
+func writeLeaveState(s leaveState) {
+	p := leaveStatePath()
+	if p == "" {
+		return
+	}
+	if os.MkdirAll(filepath.Dir(p), 0o700) == nil {
+		b, _ := json.Marshal(s)
+		_ = os.WriteFile(p, b, 0o600)
+	}
+}
+
+// ---- media ----
+
+// leaveMedia returns the video and audio files that exist for name ("" when missing).
+func leaveMedia(name string) (video, audio string) {
+	dir := leaveDir()
+	es, err := os.ReadDir(dir)
+	if err != nil {
+		return "", ""
+	}
+	for _, e := range es {
+		ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(e.Name())), ".")
+		if strings.TrimSuffix(e.Name(), filepath.Ext(e.Name())) != name || e.IsDir() {
+			continue
+		}
+		if ext == "m4a" {
+			audio = filepath.Join(dir, e.Name())
+		} else if leaveVideoExts[ext] {
+			video = filepath.Join(dir, e.Name())
+		}
+	}
+	return video, audio
+}
+
+// leavePickName chooses which of the three to use: the pick setting, or a random one among those that
+// have the wanted file (audio or video); "" when none has.
+func leavePickName(pick string, audio bool, rnd func(int) int) string {
+	var have []string
+	for _, n := range leaveNames {
+		v, a := leaveMedia(n)
+		f := v
+		if audio {
+			f = a
+		}
+		if f != "" && (pick == "random" || pick == n) {
+			have = append(have, n)
+		}
+	}
+	if len(have) == 0 {
+		return ""
+	}
+	return have[rnd(len(have))]
+}
+
+// extractCommand builds the command that writes the soundtrack of in to out (.m4a):
+// afconvert on macOS, else ffmpeg.
+func extractCommand(goos, in, out string, look func(string) (string, error)) (string, []string, error) {
+	if goos == "darwin" {
+		if _, err := look("afconvert"); err == nil {
+			return "afconvert", []string{"-f", "m4af", "-d", "aac", in, out}, nil
+		}
+	}
+	if _, err := look("ffmpeg"); err == nil {
+		return "ffmpeg", []string{"-y", "-loglevel", "error", "-i", in, "-vn", "-c:a", "aac", out}, nil
+	}
+	return "", nil, errors.New("no audio extractor found (macOS has afconvert; otherwise install ffmpeg)")
+}
+
+// leaveNameOf guesses man, woman or child from a file name ("" when ambiguous).
+func leaveNameOf(file string) string {
+	n := strings.ToLower(strings.TrimSuffix(filepath.Base(file), filepath.Ext(file)))
+	has := func(ws ...string) bool {
+		for _, w := range ws {
+			if strings.Contains(n, w) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("woman", "girl", "female", "young"):
+		return "woman"
+	case has("child", "kid", "boy"):
+		return "child"
+	case has("man", "male"):
+		return "man"
+	}
+	return ""
+}
+
+// leaveAssign maps the video files to man/woman/child: by name when each file names a different one,
+// else the files in sorted order. as overrides (NAME=FILE base names or paths).
+func leaveAssign(files []string, as map[string]string) (map[string]string, error) {
+	sort.Strings(files)
+	out := map[string]string{}
+	if len(as) > 0 {
+		for n, f := range as {
+			found := ""
+			for _, x := range files {
+				if x == f || filepath.Base(x) == f {
+					found = x
+				}
+			}
+			if found == "" {
+				return nil, fmt.Errorf("--as %s=%s: no such video in the folder", n, f)
+			}
+			out[n] = found
+		}
+		return out, nil
+	}
+	if len(files) > len(leaveNames) {
+		return nil, fmt.Errorf("found %d videos, expected %d: use --as man=FILE woman=FILE child=FILE", len(files), len(leaveNames))
+	}
+	byName := map[string]string{}
+	ok := true
+	for _, f := range files {
+		n := leaveNameOf(f)
+		if n == "" || byName[n] != "" {
+			ok = false
+			break
+		}
+		byName[n] = f
+	}
+	if ok {
+		return byName, nil
+	}
+	for i, f := range files {
+		out[leaveNames[i]] = f
+	}
+	return out, nil
+}
+
+var leaveExtract = func(in, out string) error {
+	name, args, err := extractCommand(runtime.GOOS, in, out, lookPath)
+	if err != nil {
+		return err
+	}
+	if b, err := exec.Command(name, args...).CombinedOutput(); err != nil {
+		return fmt.Errorf("%s: %v: %s", name, err, strings.TrimSpace(string(b)))
+	}
+	return nil
+}
+
+func leaveImport(src string, as map[string]string, out io.Writer) error {
+	es, err := os.ReadDir(expandHome(src))
+	if err != nil {
+		return err
+	}
+	var files []string
+	for _, e := range es {
+		if ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(e.Name())), "."); !e.IsDir() && !strings.HasPrefix(e.Name(), ".") && leaveVideoExts[ext] {
+			files = append(files, filepath.Join(expandHome(src), e.Name()))
+		}
+	}
+	if len(files) == 0 {
+		return fmt.Errorf("no videos (%s) in %s", strings.Join(leaveExtList(), ", "), src)
+	}
+	m, err := leaveAssign(files, as)
+	if err != nil {
+		return err
+	}
+	dst := leaveDir()
+	if err := os.MkdirAll(dst, 0o755); err != nil {
+		return err
+	}
+	failed := 0
+	for _, n := range leaveNames {
+		f := m[n]
+		if f == "" {
+			continue
+		}
+		vid := filepath.Join(dst, n+strings.ToLower(filepath.Ext(f)))
+		b, err := os.ReadFile(f)
+		if err == nil {
+			err = os.WriteFile(vid, b, 0o644)
+		}
+		if err != nil {
+			fmt.Fprintf(out, "fail %s: %v\n", n, err)
+			failed++
+			continue
+		}
+		if err := leaveExtract(vid, filepath.Join(dst, n+".m4a")); err != nil {
+			fmt.Fprintf(out, "fail %s audio: %v\n", n, err)
+			failed++
+			continue
+		}
+		fmt.Fprintf(out, "ok   %s <- %s\n", n, filepath.Base(f))
+	}
+	if failed > 0 {
+		return fmt.Errorf("%d import step(s) failed", failed)
+	}
+	fmt.Fprintln(out, "wrong mapping? mw leave import DIR --as man=FILE woman=FILE child=FILE")
+	return nil
+}
+
+// ---- delivery ----
+
+// Injection points (tests replace them; nothing plays in tests).
+var (
+	leavePlayAudio = func(file string) error {
+		_, err := startPlayer(leaveDir(), file, leaveClipSecs, 1, "milestone")
+		return err
+	}
+	leaveOpenVideo = func(file string) error {
+		name, args := "xdg-open", []string{file}
+		switch runtime.GOOS {
+		case "darwin":
+			name, args = "open", []string{file}
+		case "windows":
+			name, args = "cmd", []string{"/c", "start", "", file}
+		}
+		_, err := startDetached(name, args, nil)
+		return err
+	}
+	leaveStartCover = func(args []string) error {
+		_, err := startDetached("open", append([]string{"-b", leaveBundleID, "--args"}, args...), nil)
+		return err
+	}
+	leaveAppInstalled = func() bool {
+		if runtime.GOOS != "darwin" {
+			return false
+		}
+		b, err := exec.Command("mdfind", "kMDItemCFBundleIdentifier == '"+leaveBundleID+"'").Output()
+		return err == nil && strings.TrimSpace(string(b)) != ""
+	}
+	leaveErr io.Writer = os.Stderr
+)
+
+func leaveLine(rnd func(int) int) string { return leaveLines[rnd(len(leaveLines))] }
+
+func leaveFrame(line string) string {
+	bar := strings.Repeat("-", 72)
+	var b strings.Builder
+	b.WriteString("\n" + bar + "\n")
+	words, cur := strings.Fields(line), "  "
+	for _, w := range words {
+		if len(cur)+len(w) > 70 && strings.TrimSpace(cur) != "" {
+			b.WriteString(cur + "\n")
+			cur = "  "
+		}
+		cur += w + " "
+	}
+	b.WriteString(cur + "\n" + bar + "\n")
+	return b.String()
+}
+
+// leaveCue delivers the cue in mode; it returns the mode that was used (media missing falls back to text,
+// a missing cover app to audio plus text). Failures are notes, never errors.
+func leaveCue(s leaveSettings, mode string, rnd func(int) int) string {
+	line := leaveLine(rnd)
+	text := func() { fmt.Fprint(leaveErr, leaveFrame(line)) }
+	audio := func() bool {
+		n := leavePickName(s.Pick, true, rnd)
+		if n == "" {
+			return false
+		}
+		_, a := leaveMedia(n)
+		if err := leavePlayAudio(a); err != nil {
+			fmt.Fprintln(leaveErr, "mw: leave:", err)
+		}
+		return true
+	}
+	hint := func() { fmt.Fprintln(leaveErr, "mw: leave: no media yet; mw leave import DIR adds the videos") }
+	switch mode {
+	case "audio":
+		if !audio() {
+			text()
+			hint()
+			return "text"
+		}
+	case "video":
+		n := leavePickName(s.Pick, false, rnd)
+		if n == "" {
+			text()
+			hint()
+			return "text"
+		}
+		v, _ := leaveMedia(n)
+		if err := leaveOpenVideo(v); err != nil {
+			fmt.Fprintln(leaveErr, "mw: leave:", err)
+		}
+	case "text":
+		text()
+	case "cover":
+		if !leaveAppInstalled() {
+			text()
+			audio()
+			return "audio+text"
+		}
+		media := ""
+		if n := leavePickName(s.Pick, false, rnd); n != "" {
+			media, _ = leaveMedia(n)
+		}
+		args := []string{"--leave-cover", "--leave-media", media, "--leave-text", line}
+		if s.Lock {
+			args = append(args, "--leave-lock")
+		}
+		if err := leaveStartCover(args); err != nil {
+			fmt.Fprintln(leaveErr, "mw: leave:", err)
+		}
+	}
+	return mode
+}
+
+// leaveAfterChange runs after a command that wrote the board: it evaluates the trigger and fires the cue
+// once per state. No network; it reads the tenant files only when fanfare and the cue are on.
+func leaveAfterChange(path string, w *Workspace) {
+	s := userLeaveSettings()
+	if s.Mode == "off" || !fanfareOn(fanfareEffective(w)) || !soundAllowed(path) {
+		return
+	}
+	all, err := load(path)
+	if err != nil {
+		return
+	}
+	rows, toks := leaveCount(all.Tenants)
+	st := readLeaveState()
+	fire, armed := leaveStep(!st.Fired, leaveCondition(rows, toks, s.MinRows, s.MinToks))
+	if armed == !st.Fired && !fire {
+		return
+	}
+	writeLeaveState(leaveState{Fired: !armed})
+	if fire {
+		leaveCue(s, s.Mode, rand.Intn)
+	}
+}
+
+// ---- command ----
+
+const leaveUsage = "usage: mw leave [status] | mw leave test [audio|video|text|cover] | mw leave set mode=audio pick=random min_rows=6 min_tokens=1000000 lock=off | mw leave import DIR [--as man=FILE woman=FILE child=FILE]"
+
+func leaveCommand(args []string) error {
+	sub := "status"
+	if len(args) > 0 {
+		sub, args = args[0], args[1:]
+	}
+	switch sub {
+	case "status":
+		if len(args) != 0 {
+			return errors.New(leaveUsage)
+		}
+		return leaveStatus(os.Stdout)
+	case "test":
+		s := userLeaveSettings()
+		mode := s.Mode
+		if len(args) > 1 {
+			return errors.New(leaveUsage)
+		}
+		if len(args) == 1 {
+			mode = args[0]
+		}
+		if mode == "off" {
+			mode = "audio"
+		}
+		if k := userKeyByName("leave.mode"); k == nil || func() bool { _, err := k.normalize(mode); return err != nil }() {
+			return errors.New(leaveUsage)
+		}
+		fmt.Println("leave cue:", leaveCue(s, mode, rand.Intn))
+		return nil
+	case "set":
+		if len(args) == 0 {
+			return errors.New(leaveUsage)
+		}
+		_, p, _, err := readUserConfig()
+		if err != nil {
+			return err
+		}
+		if err := updateUserConfig(p, func(c *UserConfig) (bool, error) {
+			for _, kv := range args {
+				k, v, ok := strings.Cut(kv, "=")
+				if !ok {
+					return false, fmt.Errorf("%q: expected KEY=VALUE", kv)
+				}
+				if !strings.HasPrefix(k, "leave.") {
+					k = "leave." + k
+				}
+				if err := setUserKey(c, k, v); err != nil {
+					return false, err
+				}
+			}
+			return true, nil
+		}); err != nil {
+			return err
+		}
+		fmt.Println("saved", p)
+		return nil
+	case "import":
+		if len(args) == 0 {
+			return errors.New(leaveUsage)
+		}
+		dir, as := args[0], map[string]string{}
+		rest := args[1:]
+		if len(rest) > 0 {
+			if rest[0] != "--as" || len(rest) == 1 {
+				return errors.New(leaveUsage)
+			}
+			for _, kv := range rest[1:] {
+				n, f, ok := strings.Cut(kv, "=")
+				if !ok || !contains(leaveNames, n) || f == "" {
+					return errors.New(leaveUsage)
+				}
+				as[n] = f
+			}
+		}
+		return leaveImport(dir, as, os.Stdout)
+	}
+	return errors.New(leaveUsage)
+}
+
+func leaveStatus(out io.Writer) error {
+	c, _, _, err := readUserConfig()
+	if err != nil {
+		return err
+	}
+	s := leaveSettingsOf(c)
+	fmt.Fprintf(out, "mode: %s\npick: %s\nmin_rows: %d\nmin_tokens: %d\nlock: %v\n", s.Mode, s.Pick, s.MinRows, s.MinToks, s.Lock)
+	for _, n := range leaveNames {
+		v, a := leaveMedia(n)
+		fmt.Fprintf(out, "media %s: video %s, audio %s\n", n, map[bool]string{true: "yes", false: "no"}[v != ""], map[bool]string{true: "yes", false: "no"}[a != ""])
+	}
+	if path, err := findWorkspace(); err == nil {
+		if all, err := load(path); err == nil {
+			rows, toks := leaveCount(all.Tenants)
+			fmt.Fprintf(out, "ready with plan: %d rows, estimate %s; condition %v\n", rows, fmtTokens(toks), leaveCondition(rows, toks, s.MinRows, s.MinToks))
+			fmt.Fprintf(out, "fanfare: %v\n", fanfareOn(fanfareEffective(all)))
+		}
+	}
+	fmt.Fprintf(out, "armed: %v\n", !readLeaveState().Fired)
+	return nil
+}
+
+func leaveExtList() []string {
+	var k []string
+	for x := range leaveVideoExts {
+		k = append(k, x)
+	}
+	sort.Strings(k)
+	return k
+}

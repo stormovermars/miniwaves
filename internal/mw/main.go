@@ -266,6 +266,9 @@ func run(args []string) error {
 	if args[0] == "configure" {
 		return configureCommand(args[1:])
 	}
+	if args[0] == "leave" { // per-user cue settings and media: needs no board
+		return leaveCommand(args[1:])
+	}
 	if args[0] == "migrate" {
 		err := migrateCommand(args[1:])
 		if workLoc.wtPath != "" {
@@ -351,6 +354,7 @@ func run(args []string) error {
 	unlock()                    // publish and hash work happen after the lock is released
 	playPendingFanfare(path, w) // spawn after the locks are gone: the collection may sit on a slow mount
 	if savedCount > 0 {
+		leaveAfterChange(path, w) // the leave-alone cue: once per filled-and-planned state
 		afterWrite(path)
 	} else {
 		publishPending(path, idx)
@@ -696,6 +700,12 @@ one of them and --accept is refused.`,
 Open to humans and sessions: with -s (or MW_SESSION) the event is recorded by that session and --by NAME is kept in the
 note as "(for NAME)"; else by --by NAME (required when stdin is not a terminal), else the login name. Record a decision as a "decide" event on item ID (-p), else on the tenant's "Decisions" chore, which is created
 (already done, so it holds nothing open) on first use. -b WHY is kept in the note as "(why: WHY)". Any board, no gate.`,
+		"leave": `mw leave [status]
+mw leave test [audio|video|text|cover]
+mw leave set mode=audio pick=random min_rows=6 min_tokens=1000000 lock=off
+mw leave import DIR [--as man=FILE woman=FILE child=FILE]
+
+The leave-alone cue: when the board holds enough ready rows that have an acceptance and a cost estimate (rows >= min_rows, or their summed estimate >= min_tokens; 0 disables a half), mw cues the user once to leave the coding assistant alone and do something else. It re-arms when the condition is false again. It needs fanfare on (never for a board under the temp dir). Settings are the per-user keys leave.mode (off|audio|video|text|cover, default audio), leave.pick (random|man|woman|child), leave.min_rows (6), leave.min_tokens (1000000), leave.lock (off|on, cover only); mw leave set is short for mw user set leave.KEY=V. "import" copies three goodbye videos and extracts their soundtracks (afconvert or ffmpeg). Playback is detached and never fails a board command.`,
 		"user": `mw user show [-j]
 mw user get [KEY] [-j]
 mw user set KEY=VALUE...
@@ -918,6 +928,7 @@ Usage:
   mw next [-t SLUG] [-s NAME] [-k KIND] [--node NAME] [-j] [-v] | mw next --claim [-s NAME] [-a ROLE] [-j] [--prompt]
   mw board [-t SLUG | -A] [-v] [-j] | mw board --html [-o PATH] | mw board --md [--job ID] [-o PATH|-]
   mw fanfare [on|off|stop|test|use NAME|set KEY=VALUE...]   sounds when a wave closes or a tenant is finished
+  mw leave [status|test|set K=V...|import DIR]   tells you once to leave the agents alone when planned work is ready
   mw archive [--days N] [-t SLUG] [--dry-run]
   mw archive -t SLUG ID... [--reason TEXT] [--with-children]   |   mw restore -t SLUG ID...
   mw cost ID --tokens N [--model M] [--note TEXT]   (also mw done/note ... --tokens N) | mw cost [ID] [-t SLUG | -A] [-j]
