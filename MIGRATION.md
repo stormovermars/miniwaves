@@ -114,3 +114,7 @@ No schema change (still 9), no migration step. `mw done` on a row that is alread
 ## 0.3.26
 
 No schema change (still 9), no migration step. Archive entries gain optional `archived_from` / `archived_at`; an older mw reads and keeps them. Per-item `mw archive ID` from an older mw is not available; use 0.3.26 or newer.
+
+## 0.3.27
+
+No schema change (still 9), no migration step. Token usage is a new `cost` event on a row; an older mw keeps those events and does not show them. Run 0.3.27 on every computer that shares a board if you want `mw cost` and the `tokens:` lines.
