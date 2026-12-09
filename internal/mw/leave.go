@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"math/rand"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -21,7 +22,6 @@ import (
 // Settings are per-user keys (leave.*, userkeys.go). Playback never blocks or fails a board command.
 
 const (
-	leaveBundleID = "ro.nfnt.mwkanban"
 	leaveClipSecs = 120
 )
 
@@ -120,16 +120,23 @@ var leaveStatePath = func() string {
 	return filepath.Join(d, "miniwaves", "leave-state.json")
 }
 
+// leaveState: per workspace (absolute board path), true = disarmed (the cue fired and the condition has
+// not dropped since). A missing or corrupt file reads as everything armed.
 type leaveState struct {
-	Fired bool `json:"fired"` // true = disarmed: the cue fired and the condition has not dropped since
+	Fired map[string]bool `json:"fired"`
 }
 
 func readLeaveState() leaveState {
 	var s leaveState
 	if p := leaveStatePath(); p != "" {
 		if b, err := os.ReadFile(p); err == nil {
-			_ = json.Unmarshal(b, &s)
+			if json.Unmarshal(b, &s) != nil {
+				s = leaveState{}
+			}
 		}
+	}
+	if s.Fired == nil {
+		s.Fired = map[string]bool{}
 	}
 	return s
 }
@@ -141,8 +148,18 @@ func writeLeaveState(s leaveState) {
 	}
 	if os.MkdirAll(filepath.Dir(p), 0o700) == nil {
 		b, _ := json.Marshal(s)
-		_ = os.WriteFile(p, b, 0o600)
+		_ = writeFileAtomic(p, b)
 	}
+}
+
+func leaveBoardKey(path string) string {
+	if a, err := filepath.Abs(path); err == nil {
+		path = a
+	}
+	if r, err := filepath.EvalSymlinks(path); err == nil {
+		path = r
+	}
+	return path
 }
 
 // ---- media ----
@@ -306,10 +323,10 @@ func leaveImport(src string, as map[string]string, out io.Writer) error {
 			continue
 		}
 		vid := filepath.Join(dst, n+strings.ToLower(filepath.Ext(f)))
-		b, err := os.ReadFile(f)
-		if err == nil {
-			err = os.WriteFile(vid, b, 0o644)
+		for e := range leaveVideoExts { // a re-import with another extension must not leave the old video behind
+			os.Remove(filepath.Join(dst, n+"."+e))
 		}
+		err := copyFileStream(f, vid)
 		if err != nil {
 			fmt.Fprintf(out, "fail %s: %v\n", n, err)
 			failed++
@@ -337,39 +354,52 @@ var (
 		_, err := startPlayer(leaveDir(), file, leaveClipSecs, 1, "milestone")
 		return err
 	}
-	leaveOpenVideo = func(file string) error {
-		name, args := "xdg-open", []string{file}
+	// leaveOpen runs the platform opener on a file or URL; it fails when there is no handler.
+	leaveOpen = func(target string) error {
+		name, args := "xdg-open", []string{target}
 		switch runtime.GOOS {
 		case "darwin":
-			name, args = "open", []string{file}
+			name = "open"
 		case "windows":
-			name, args = "cmd", []string{"/c", "start", "", file}
+			name, args = "cmd", []string{"/c", "start", "", target}
 		}
-		_, err := startDetached(name, args, nil)
-		return err
-	}
-	leaveStartCover = func(args []string) error {
-		_, err := startDetached("open", append([]string{"-b", leaveBundleID, "--args"}, args...), nil)
-		return err
-	}
-	leaveAppInstalled = func() bool {
-		if runtime.GOOS != "darwin" {
-			return false
+		if _, err := lookPath(name); err != nil {
+			return err
 		}
-		b, err := exec.Command("mdfind", "kMDItemCFBundleIdentifier == '"+leaveBundleID+"'").Output()
-		return err == nil && strings.TrimSpace(string(b)) != ""
+		out, err := exec.Command(name, args...).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("%s: %v %s", name, err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
+	leaveSay = func(line string) error {
+		if _, err := lookPath("say"); err != nil {
+			return err
+		}
+		_, err := startDetached("say", []string{"--", line}, nil)
+		return err
 	}
 	leaveErr io.Writer = os.Stderr
 )
 
 func leaveLine(rnd func(int) int) string { return leaveLines[rnd(len(leaveLines))] }
 
+// leaveURL is the mwkanban://leave URL the kanban app handles (it works whether or not the app runs).
+func leaveURL(mode, text, media string, lock bool) string {
+	q := url.Values{}
+	q.Set("mode", mode)
+	q.Set("text", text)
+	q.Set("media", media)
+	q.Set("lock", map[bool]string{true: "1", false: "0"}[lock])
+	return (&url.URL{Scheme: "mwkanban", Host: "leave", RawQuery: q.Encode()}).String()
+}
+
 func leaveFrame(line string) string {
 	bar := strings.Repeat("-", 72)
 	var b strings.Builder
 	b.WriteString("\n" + bar + "\n")
-	words, cur := strings.Fields(line), "  "
-	for _, w := range words {
+	cur := "  "
+	for _, w := range strings.Fields(line) {
 		if len(cur)+len(w) > 70 && strings.TrimSpace(cur) != "" {
 			b.WriteString(cur + "\n")
 			cur = "  "
@@ -380,59 +410,51 @@ func leaveFrame(line string) string {
 	return b.String()
 }
 
-// leaveCue delivers the cue in mode; it returns the mode that was used (media missing falls back to text,
-// a missing cover app to audio plus text). Failures are notes, never errors.
+// leaveCue delivers the cue in mode and returns what was used. The user must see or hear it, not the agent:
+// text and cover go to the kanban app through its URL scheme; when that fails the line is printed on stderr
+// and spoken with say. Missing media falls back to say. Failures are notes, never errors.
 func leaveCue(s leaveSettings, mode string, rnd func(int) int) string {
 	line := leaveLine(rnd)
-	text := func() { fmt.Fprint(leaveErr, leaveFrame(line)) }
-	audio := func() bool {
-		n := leavePickName(s.Pick, true, rnd)
-		if n == "" {
-			return false
-		}
-		_, a := leaveMedia(n)
-		if err := leavePlayAudio(a); err != nil {
+	note := func(err error) {
+		if err != nil {
 			fmt.Fprintln(leaveErr, "mw: leave:", err)
 		}
-		return true
 	}
-	hint := func() { fmt.Fprintln(leaveErr, "mw: leave: no media yet; mw leave import DIR adds the videos") }
+	spoken := func(why string) string {
+		fmt.Fprint(leaveErr, leaveFrame(line))
+		if why != "" {
+			fmt.Fprintln(leaveErr, "mw: leave:", why)
+		}
+		note(leaveSay(line))
+		return "say"
+	}
 	switch mode {
 	case "audio":
-		if !audio() {
-			text()
-			hint()
-			return "text"
+		n := leavePickName(s.Pick, true, rnd)
+		if n == "" {
+			return spoken("no media yet; mw leave import DIR adds the videos")
 		}
+		_, a := leaveMedia(n)
+		note(leavePlayAudio(a))
 	case "video":
 		n := leavePickName(s.Pick, false, rnd)
 		if n == "" {
-			text()
-			hint()
-			return "text"
+			return spoken("no media yet; mw leave import DIR adds the videos")
 		}
 		v, _ := leaveMedia(n)
-		if err := leaveOpenVideo(v); err != nil {
-			fmt.Fprintln(leaveErr, "mw: leave:", err)
+		if err := leaveOpen(v); err != nil {
+			note(err)
+			return spoken("")
 		}
-	case "text":
-		text()
-	case "cover":
-		if !leaveAppInstalled() {
-			text()
-			audio()
-			return "audio+text"
-		}
+	case "text", "cover":
 		media := ""
-		if n := leavePickName(s.Pick, false, rnd); n != "" {
-			media, _ = leaveMedia(n)
+		if mode == "cover" {
+			if n := leavePickName(s.Pick, false, rnd); n != "" {
+				media, _ = leaveMedia(n)
+			}
 		}
-		args := []string{"--leave-cover", "--leave-media", media, "--leave-text", line}
-		if s.Lock {
-			args = append(args, "--leave-lock")
-		}
-		if err := leaveStartCover(args); err != nil {
-			fmt.Fprintln(leaveErr, "mw: leave:", err)
+		if err := leaveOpen(leaveURL(mode, line, media, mode == "cover" && s.Lock)); err != nil {
+			return spoken("kanban app not reachable (" + err.Error() + ")")
 		}
 	}
 	return mode
@@ -442,20 +464,25 @@ func leaveCue(s leaveSettings, mode string, rnd func(int) int) string {
 // once per state. No network; it reads the tenant files only when fanfare and the cue are on.
 func leaveAfterChange(path string, w *Workspace) {
 	s := userLeaveSettings()
-	if s.Mode == "off" || !fanfareOn(fanfareEffective(w)) || !soundAllowed(path) {
+	if s.Mode == "off" || !soundAllowed(path) {
 		return
 	}
 	all, err := load(path)
 	if err != nil {
 		return
 	}
+	key := leaveBoardKey(path)
 	rows, toks := leaveCount(all.Tenants)
 	st := readLeaveState()
-	fire, armed := leaveStep(!st.Fired, leaveCondition(rows, toks, s.MinRows, s.MinToks))
-	if armed == !st.Fired && !fire {
-		return
+	fire, armed := leaveStep(!st.Fired[key], leaveCondition(rows, toks, s.MinRows, s.MinToks))
+	if armed != !st.Fired[key] {
+		if armed {
+			delete(st.Fired, key)
+		} else {
+			st.Fired[key] = true
+		}
+		writeLeaveState(st)
 	}
-	writeLeaveState(leaveState{Fired: !armed})
 	if fire {
 		leaveCue(s, s.Mode, rand.Intn)
 	}
@@ -561,7 +588,9 @@ func leaveStatus(out io.Writer) error {
 			fmt.Fprintf(out, "fanfare: %v\n", fanfareOn(fanfareEffective(all)))
 		}
 	}
-	fmt.Fprintf(out, "armed: %v\n", !readLeaveState().Fired)
+	if path, err := findWorkspace(); err == nil {
+		fmt.Fprintf(out, "armed: %v\n", !readLeaveState().Fired[leaveBoardKey(path)])
+	}
 	return nil
 }
 
@@ -572,4 +601,21 @@ func leaveExtList() []string {
 	}
 	sort.Strings(k)
 	return k
+}
+
+func copyFileStream(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err = io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	return out.Close()
 }

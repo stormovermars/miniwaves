@@ -2,6 +2,8 @@ package mw
 
 import (
 	"bytes"
+	"errors"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -107,18 +109,17 @@ func TestLeaveAssign(t *testing.T) {
 func leaveEnv(t *testing.T) (calls *[]string, errBuf *bytes.Buffer) {
 	t.Helper()
 	d := t.TempDir()
-	oldDir, oldState, oa, ov, oc, oi, oe := leaveDir, leaveStatePath, leavePlayAudio, leaveOpenVideo, leaveStartCover, leaveAppInstalled, leaveErr
+	oldDir, oldState, oa, oo, os_, oe := leaveDir, leaveStatePath, leavePlayAudio, leaveOpen, leaveSay, leaveErr
 	leaveDir = func() string { return filepath.Join(d, "media") }
 	leaveStatePath = func() string { return filepath.Join(d, "state.json") }
 	var cs []string
 	buf := &bytes.Buffer{}
 	leavePlayAudio = func(f string) error { cs = append(cs, "audio:"+filepath.Base(f)); return nil }
-	leaveOpenVideo = func(f string) error { cs = append(cs, "video:"+filepath.Base(f)); return nil }
-	leaveStartCover = func(a []string) error { cs = append(cs, "cover:"+strings.Join(a[:3], " ")); return nil }
-	leaveAppInstalled = func() bool { return false }
+	leaveOpen = func(f string) error { cs = append(cs, "open:"+f); return nil }
+	leaveSay = func(l string) error { cs = append(cs, "say"); return nil }
 	leaveErr = buf
 	t.Cleanup(func() {
-		leaveDir, leaveStatePath, leavePlayAudio, leaveOpenVideo, leaveStartCover, leaveAppInstalled, leaveErr = oldDir, oldState, oa, ov, oc, oi, oe
+		leaveDir, leaveStatePath, leavePlayAudio, leaveOpen, leaveSay, leaveErr = oldDir, oldState, oa, oo, os_, oe
 	})
 	return &cs, buf
 }
@@ -131,36 +132,82 @@ func putMedia(t *testing.T, names ...string) {
 	}
 }
 
+func TestLeaveURL(t *testing.T) {
+	u := leaveURL("cover", "a b & c=d é", "/x y/man.mov", true)
+	p, err := url.Parse(u)
+	if err != nil || p.Scheme != "mwkanban" || p.Host != "leave" {
+		t.Fatalf("%s %v", u, err)
+	}
+	q := p.Query()
+	if q.Get("mode") != "cover" || q.Get("text") != "a b & c=d é" || q.Get("media") != "/x y/man.mov" || q.Get("lock") != "1" {
+		t.Fatalf("%s", u)
+	}
+	if strings.ContainsAny(strings.SplitN(u, "?", 2)[1], " é") || !strings.Contains(u, "text=a+b+%26+c%3Dd+%C3%A9") {
+		t.Fatalf("not encoded: %s", u)
+	}
+	if e := leaveURL("text", "x", "", false); !strings.Contains(e, "media=&") || !strings.Contains(e, "lock=0") {
+		t.Fatalf("%s", e)
+	}
+}
+
 func TestLeaveCueModes(t *testing.T) {
 	calls, buf := leaveEnv(t)
 	zero := func(int) int { return 0 }
 	s := leaveSettings{Mode: "audio", Pick: "random"}
-	if m := leaveCue(s, "audio", zero); m != "text" || !strings.Contains(buf.String(), "mw leave import") || len(*calls) != 0 {
-		t.Fatalf("no media must fall back to text with a hint: %s %v %q", m, *calls, buf.String())
+	if m := leaveCue(s, "audio", zero); m != "say" || strings.Join(*calls, ",") != "say" || !strings.Contains(buf.String(), "mw leave import") {
+		t.Fatalf("audio, no media: %s %v %q", m, *calls, buf.String())
 	}
 	putMedia(t, "man.mov", "man.m4a", "woman.mov", "woman.m4a")
-	buf.Reset()
+	*calls = nil
 	leaveCue(leaveSettings{Pick: "woman"}, "audio", zero)
+	if (*calls)[0] != "audio:woman.m4a" {
+		t.Fatalf("%v", *calls)
+	}
+	*calls = nil
 	leaveCue(leaveSettings{Pick: "random"}, "video", zero)
-	leaveCue(leaveSettings{Pick: "child"}, "audio", zero) // child missing: text fallback
-	if strings.Join(*calls, ",") != "audio:woman.m4a,video:man.mov" {
-		t.Fatalf("calls %v", *calls)
+	if len(*calls) != 1 || !strings.HasSuffix((*calls)[0], "man.mov") || !strings.HasPrefix((*calls)[0], "open:") {
+		t.Fatalf("video: %v", *calls)
 	}
+	*calls = nil
+	leaveCue(leaveSettings{Pick: "child"}, "video", zero) // missing: say
+	if strings.Join(*calls, ",") != "say" {
+		t.Fatalf("video no media: %v", *calls)
+	}
+	*calls = nil
 	buf.Reset()
-	leaveCue(s, "text", zero)
-	if !strings.Contains(buf.String(), "-----") || !strings.Contains(buf.String(), "see you later") {
-		t.Fatalf("text: %q", buf.String())
+	if m := leaveCue(s, "text", zero); m != "text" || len(*calls) != 1 || !strings.HasPrefix((*calls)[0], "open:mwkanban://leave?") || !strings.Contains((*calls)[0], "mode=text") || buf.Len() != 0 {
+		t.Fatalf("text: %s %v %q", m, *calls, buf.String())
 	}
 	*calls = nil
-	if m := leaveCue(leaveSettings{Pick: "man"}, "cover", zero); m != "audio+text" || len(*calls) != 1 || !strings.HasPrefix((*calls)[0], "audio:") {
-		t.Fatalf("cover without app: %s %v", m, *calls)
-	}
-	*calls = nil
-	leaveAppInstalled = func() bool { return true }
 	leaveCue(leaveSettings{Pick: "man", Lock: true}, "cover", zero)
-	if len(*calls) != 1 || !strings.HasPrefix((*calls)[0], "cover:--leave-cover --leave-media ") {
+	p, _ := url.Parse(strings.TrimPrefix((*calls)[0], "open:"))
+	q := p.Query()
+	if q.Get("mode") != "cover" || q.Get("lock") != "1" || !strings.HasSuffix(q.Get("media"), "man.mov") || q.Get("text") != leaveLines[0] {
 		t.Fatalf("cover: %v", *calls)
 	}
+	leaveOpen = func(string) error { return errors.New("no handler") }
+	*calls = nil
+	buf.Reset()
+	if m := leaveCue(s, "text", zero); m != "say" || strings.Join(*calls, ",") != "say" || !strings.Contains(buf.String(), "-----") {
+		t.Fatalf("fallback: %s %v %q", m, *calls, buf.String())
+	}
+}
+
+func leaveFill(t *testing.T, n int, prefix string) {
+	t.Helper()
+	for i := 0; i < n; i++ {
+		runAll(t, []string{"add", "task", prefix, "--status", "ready", "--acceptance", "ok", "--cost", "10"})
+	}
+}
+
+func leaveAudioCalls(calls []string) int {
+	c := 0
+	for _, x := range calls {
+		if strings.HasPrefix(x, "audio:") {
+			c++
+		}
+	}
+	return c
 }
 
 func TestLeaveFiresOnceThroughCommands(t *testing.T) {
@@ -168,55 +215,84 @@ func TestLeaveFiresOnceThroughCommands(t *testing.T) {
 	calls, _ := leaveEnv(t)
 	putMedia(t, "man.mov", "man.m4a")
 	t.Setenv("MW_FANFARE_PLAYER", "/usr/bin/true")
-	runAll(t, []string{"init", "L"}, []string{"fanfare", "on"}, []string{"leave", "set", "min_rows=3", "min_tokens=0", "mode=audio"})
-	add := func(title string) {
-		runAll(t, []string{"add", "task", title, "--status", "ready", "--acceptance", "done when ok", "--cost", "10"})
-	}
-	n := func() int {
-		c := 0
-		for _, x := range *calls {
-			if strings.HasPrefix(x, "audio:") {
-				c++
-			}
-		}
-		return c
-	}
-	add("a")
-	add("b")
+	// fanfare is not switched on: the cue gates on leave.mode only
+	runAll(t, []string{"init", "L"}, []string{"leave", "set", "min_rows=3", "min_tokens=0", "mode=audio"})
+	n := func() int { return leaveAudioCalls(*calls) }
+	leaveFill(t, 2, "a")
 	if n() != 0 {
 		t.Fatal("fired below the threshold")
 	}
-	add("c")
+	leaveFill(t, 1, "c")
 	if n() != 1 {
 		t.Fatalf("want 1 cue at the threshold, got %d", n())
 	}
-	add("d")
+	leaveFill(t, 1, "d")
 	runAll(t, []string{"note", "TSK-001", "hello"})
 	if n() != 1 {
 		t.Fatalf("fired again without dropping: %d", n())
 	}
-	runAll(t, []string{"start", "TSK-001"}, []string{"start", "TSK-002"}) // 2 ready left: re-arms
-	if n() != 1 {
-		t.Fatalf("fired on drop: %d", n())
-	}
-	add("e")
+	runAll(t, []string{"start", "TSK-001"}, []string{"start", "TSK-002"}, []string{"start", "TSK-003"}) // 1 ready left: re-arms
+	leaveFill(t, 2, "e")
 	if n() != 2 {
 		t.Fatalf("want a second cue after refill, got %d", n())
 	}
 	runAll(t, []string{"leave", "set", "mode=off"})
-	runAll(t, []string{"start", "TSK-003"}, []string{"start", "TSK-004"}, []string{"start", "TSK-005"})
-	add("f")
-	add("g")
-	add("h")
+	runAll(t, []string{"start", "TSK-004"}, []string{"start", "TSK-005"}, []string{"start", "TSK-006"})
+	leaveFill(t, 3, "f")
 	if n() != 2 {
 		t.Fatalf("mode off still fired: %d", n())
+	}
+}
+
+func TestLeaveTwoWorkspaces(t *testing.T) {
+	aFile := inTempDir(t)
+	calls, _ := leaveEnv(t)
+	putMedia(t, "man.mov", "man.m4a")
+	t.Setenv("MW_FANFARE_PLAYER", "/usr/bin/true")
+	runAll(t, []string{"init", "A"}, []string{"leave", "set", "min_rows=2", "min_tokens=0"})
+	aDir := filepath.Dir(aFile)
+	bDir := t.TempDir()
+	if err := os.Chdir(bDir); err != nil {
+		t.Fatal(err)
+	}
+	runAll(t, []string{"init", "B"})
+	for i := 0; i < 3; i++ { // alternate writes; each board fills once and stays filled
+		os.Chdir(aDir)
+		leaveFill(t, 1, "x")
+		os.Chdir(bDir)
+		leaveFill(t, 1, "y")
+	}
+	os.Chdir(aDir)
+	runAll(t, []string{"note", "TSK-001", "n"})
+	os.Chdir(bDir)
+	runAll(t, []string{"note", "TSK-001", "n"})
+	os.Chdir(aDir)
+	runAll(t, []string{"note", "TSK-001", "n"})
+	if got := leaveAudioCalls(*calls); got != 2 {
+		t.Fatalf("want exactly one cue per workspace (2), got %d: %v", got, *calls)
+	}
+}
+
+func TestLeaveStateCorruptAndAtomic(t *testing.T) {
+	leaveEnv(t)
+	p := leaveStatePath()
+	os.WriteFile(p, []byte("{not json"), 0o600)
+	if st := readLeaveState(); len(st.Fired) != 0 {
+		t.Fatal("corrupt state must read as armed")
+	}
+	writeLeaveState(leaveState{Fired: map[string]bool{"/b": true}})
+	if st := readLeaveState(); !st.Fired["/b"] {
+		t.Fatal("rewrite failed")
+	}
+	if es, _ := os.ReadDir(filepath.Dir(p)); len(es) != 1 {
+		t.Fatalf("temp file left behind: %v", es)
 	}
 }
 
 func TestLeaveSettingsAndStatus(t *testing.T) {
 	inTempDir(t)
 	leaveEnv(t)
-	runAll(t, []string{"leave", "set", "pick=child", "lock=on", "min_tokens=2500000"})
+	runAll(t, []string{"init", "S"}, []string{"leave", "set", "pick=child", "lock=on", "min_tokens=2500000"})
 	s := userLeaveSettings()
 	if s.Pick != "child" || !s.Lock || s.MinToks != 2500000 || s.Mode != "audio" || s.MinRows != 6 {
 		t.Fatalf("%+v", s)
