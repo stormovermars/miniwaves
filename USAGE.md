@@ -159,6 +159,9 @@ mw archive [--days N] [-t SLUG] [--dry-run]   # done items older than N days (30
 mw archive -t SLUG ID... [--reason TEXT] [--with-children]   # archive named items from any state; refuses a parent/wave with children on the board unless --with-children; a claimed doing item loses its claim (warning)
 mw restore -t SLUG ID...   # alias unarchive: back to the previous state (doing -> ready, unclaimed)
 mw list -t SLUG --archived [-j]   # archived items: was, archived date, reason; --kind/--status filter (status = previous state); -j rows have tenant, archived, archived_from, archived_at, archived_reason
+mw cost ID --tokens N [--model M] [--note TEXT] [-t SLUG] [-s NAME] [-j]   # record a token usage on a row (N: 48211, 48k, 1.2M) as a `cost` event; any state, refused on an archived row; does not change status, owner, judgement or `updated`; `mw done ... --tokens N` and `mw note ... --tokens N` append it after their own event
+mw cost ID [-t SLUG] [-j]   # own, children, total (rolled up through parents; a wave also through its members; archived rows included, marked), the estimate (`cost=N`) and usage by model
+mw cost [-t SLUG | -A] [-n N | --full] [-j]   # top-level rows by rolled-up usage (top 15; `-n N`, `--full` for all), or `no token usage recorded`
 mw log [-t SLUG | -A] [--action ACTION] [--grep TEXT] [-n N] [-j]   # activity feed, newest first; --action keeps one action, --grep keeps notes containing TEXT (case-insensitive) and also reads the archive (and, with -A, archived tenants); not with --since/--follow
 mw log [-t SLUG | -A] --since CURSOR|start [-n N] [-j]   # resumable feed, oldest first, plus a next cursor
 mw log [-t SLUG | -A] --follow [--since CURSOR|start] [--poll SEC] [--exec] [-j]   # live feed; --exec runs alerts.exec per alerts.on event
@@ -185,6 +188,10 @@ with `-s`. During long work with no mw command, run `mw note ID "still on it" -s
 at least hourly so `reap` leaves the session alone. A reaped session's later `mw done` on
 an item that is still `ready` succeeds and revives the session; it is refused if
 another session claimed the item meanwhile.
+
+## Token usage (`mw cost`)
+
+Coordinator recipe: when a worker or reviewer agent reports, record its `subagent_tokens` on the row it worked, in the same call that closes or notes the row: `mw done TSK-201 "tests pass" --tokens 48211 --model sonnet -s worker1`, or `mw cost TSK-201 --tokens 48k --model opus --note "review"` later (a done row is fine; `updated` stays). `mw cost STR-194` then shows the story's own usage, its children's, the total beside the `cost=N` estimate and the split by model; `mw cost -A` lists the biggest spenders over all tenants; `mw board` and `mw show` print a `tokens:` line once any usage is recorded. The top list counts a wave's members under their own parents (never twice); `mw cost WAV-001` rolls a wave up through its members. Usage is only added, never edited or deleted. Prices are not converted.
 
 ## Waves (milestones)
 

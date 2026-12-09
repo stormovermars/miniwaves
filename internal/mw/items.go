@@ -578,6 +578,8 @@ func showItem(path string, w *Workspace, args []string) error {
 	if archived {
 		d.Archived, d.ArchivedFrom, d.ArchivedAt, d.ArchivedReason = true, archivedFromOf(*it), archivedAtOf(*it), archiveReasonOf(*it)
 	}
+	d.TokensOwn, d.TokensTotal = showTokens(path, t, *it)
+	d.estimate = it.Cost * 1000
 	full := o["full"] == "true"
 	if full && len(it.Events) > 0 {
 		d.Events = it.Events // --full: every event, notes uncut
@@ -625,7 +627,7 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 	}
 	allowed := []string{"tenant", "session", "json"} // -j only shapes errors (code field); success prints the same line
 	if command == "done" {
-		allowed = append(allowed, "no-evidence")
+		allowed = append(allowed, "no-evidence", "tokens", "model")
 	}
 	if command == "reopen" {
 		allowed = append(allowed, "message")
@@ -640,6 +642,10 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 		return nil, nil, err
 	}
 	noEvidence, err := noEvidenceReason(o)
+	if err != nil {
+		return nil, nil, err
+	}
+	cf, err := costFlagsOf(o, args)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -798,6 +804,9 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 				it.Evidence = files
 			}
 			it.Updated = time.Now().UTC().Format(time.RFC3339)
+			if cf.has {
+				addCostEvent(it, value(o, "session", os.Getenv("MW_SESSION")), "", cf)
+			}
 			if err := save(path, w); err != nil {
 				return nil, nil, err
 			}
@@ -872,6 +881,9 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 	emit(it, it.Updated, command, actor, enote)
 	if dep != "" {
 		it.Events[len(it.Events)-1].On = dep
+	}
+	if cf.has {
+		addCostEvent(it, actor, "", cf)
 	}
 	if to == "done" {
 		if !judgeOn || !judgeable(t, *it) {
@@ -1321,6 +1333,9 @@ func printBoardJ(t *Tenant, sessions []Session, full bool, gates string, judgeOn
 	fmt.Println(activityLine(t))
 	if gates != "" {
 		fmt.Println(gates)
+	}
+	if line := boardTokensLine(t); line != "" {
+		fmt.Println(line)
 	}
 	fmt.Println()
 	needs := needsOf(sessions, t)

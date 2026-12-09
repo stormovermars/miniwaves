@@ -1,0 +1,2 @@
+tokens recorded: 409k in 6 rows
+PRM-001  mac  prompt   409k  Token cost per row

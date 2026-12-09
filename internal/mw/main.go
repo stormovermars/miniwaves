@@ -33,7 +33,7 @@ var validOptions = map[string]bool{
 	"path": true, "body": true, "acceptance": true, "kind": true,
 	"status": true, "limit": true, "json": true, "all": true, "verbose": true,
 	"na": true, "wave": true, "by": true, "no-evidence": true, "evidence-gap": true, "workspace": true, "na-rest": true, "dry-run": true,
-	"since": true, "since-file": true, "follow": true, "exec": true, "poll": true, "kit": true, "job": true, "claim": true, "headless": true, "release": true, "full": true, "force": true, "older-than": true, "except": true, "prompt": true, "days": true, "html": true, "md": true, "out": true, "explain": true, "plugins": true, "ticket": true, "format": true, "width": true, "message": true, "on": true, "claude-session": true, "answerer": true, "to": true, "id": true, "resets": true, "changed": true, "cost": true, "item": true, "left": true, "node": true, "idle": true, "at": true, "accept": true, "action": true, "grep": true, "option": true, "reason": true, "with-children": true,
+	"since": true, "since-file": true, "follow": true, "exec": true, "poll": true, "kit": true, "job": true, "claim": true, "headless": true, "release": true, "full": true, "force": true, "older-than": true, "except": true, "prompt": true, "days": true, "html": true, "md": true, "out": true, "explain": true, "plugins": true, "ticket": true, "format": true, "width": true, "message": true, "on": true, "claude-session": true, "answerer": true, "to": true, "id": true, "resets": true, "changed": true, "cost": true, "item": true, "left": true, "node": true, "idle": true, "at": true, "accept": true, "action": true, "grep": true, "option": true, "reason": true, "with-children": true, "tokens": true, "model": true, "note": true,
 }
 
 // exitError carries a specific exit code. quiet means the details were already printed
@@ -205,7 +205,7 @@ func normalizeArgs(args []string) []string {
 	}
 	if len(args) > 1 {
 		switch args[0] {
-		case "show", "note", "done", "start", "ready", "block", "reopen", "edit", "accept", "reject", "judge", "ask", "answer", "restore", "unarchive":
+		case "show", "note", "done", "start", "ready", "block", "reopen", "edit", "accept", "reject", "judge", "ask", "answer", "restore", "unarchive", "cost":
 			if m := qualifiedID.FindStringSubmatch(args[1]); m != nil {
 				out := append([]string{args[0], m[2]}, args[2:]...)
 				if !hasFlag(args[2:], "-t") && !hasFlag(args[2:], "--tenant") {
@@ -418,6 +418,8 @@ func dispatch(path string, w *Workspace, args []string) error {
 		return archiveCommand(path, w, args[1:])
 	case "restore", "unarchive":
 		return restoreCommand(path, w, args[1:])
+	case "cost":
+		return costCommand(path, w, args[1:])
 	case "context":
 		return contextCommand(w, args[1:])
 	case "node":
@@ -457,6 +459,8 @@ func readOnly(args []string) bool {
 	switch args[0] {
 	case "list", "ls", "show", "log", "board", "review", "judge", "context", "get-prompt", "check", "fleet":
 		return true
+	case "cost": // a read unless --tokens records usage
+		return !has("--tokens")
 	case "next":
 		return !has("--claim")
 	case "tenant":
@@ -817,6 +821,14 @@ the board is refused unless --with-children archives them too. A claimed doing i
 cleared (a warning names the session). show ID still finds archived items ("archived (was: STATE)"); board
 totals are unchanged (only done items count as "+N archived"). Archived items leave mw log and today counts
 and cannot be reopened: mw restore brings them back. mw list --archived lists them.`,
+		"cost": `mw cost ID --tokens N [--model M] [--note TEXT] [-t SLUG] [-s NAME] [-j]
+mw done ID VERIFICATION... --tokens N [--model M] | mw note ID TEXT... --tokens N [--model M]
+mw cost [ID] [-t SLUG | -A] [-n N | --full] [-j]
+Record a token usage on a row (N: 48211, 48k, 1.2M; model: free text, 40 chars, no spaces) as a "cost" event; done and note
+append it after their own event. Any state; an archived row is refused (mw restore first). It does not change status, owner,
+judgement or the row's updated time. mw cost ID prints own, children and total usage (rolled up through parents; a wave also
+through its members; archived rows included), the estimate (mw edit ID cost=N) and usage by model. mw cost alone lists the top 15
+top-level rows by rolled-up usage (-n N or --full for more; -A all tenants). mw board and mw show print a tokens line when any is recorded.`,
 		"restore": `mw restore -t SLUG ID [ID...]      (alias: unarchive)
 Bring archived items back into the tenant file with the state they had when archived (bulk-archived done items
 come back done). An item that was doing comes back ready, unclaimed. A "restore" event is recorded.`,
@@ -898,6 +910,7 @@ Usage:
   mw fanfare [on|off|stop|test|use NAME|set KEY=VALUE...]   sounds when a wave closes or a tenant is finished
   mw archive [--days N] [-t SLUG] [--dry-run]
   mw archive -t SLUG ID... [--reason TEXT] [--with-children]   |   mw restore -t SLUG ID...
+  mw cost ID --tokens N [--model M] [--note TEXT]   (also mw done/note ... --tokens N) | mw cost [ID] [-t SLUG | -A] [-j]
   mw context [-t SLUG] [-s NAME] [-j]
   mw drive send|recv|resume|status|check ...   session-to-session drives (mw help drive)
 
@@ -1091,9 +1104,13 @@ func noteCommand(path string, w *Workspace, args []string) error {
 		return err
 	}
 	if len(pos) < 2 {
-		return errors.New("usage: mw note ID TEXT... [-t SLUG] [-s NAME]")
+		return errors.New("usage: mw note ID TEXT... [--tokens N [--model M]] [-t SLUG] [-s NAME]")
 	}
-	if err := allowOptions(o, "tenant", "session"); err != nil {
+	if err := allowOptions(o, "tenant", "session", "tokens", "model"); err != nil {
+		return err
+	}
+	cf, err := costFlagsOf(o, args)
+	if err != nil {
 		return err
 	}
 	t, err := selectTenant(w, o)
@@ -1115,6 +1132,9 @@ func noteCommand(path string, w *Workspace, args []string) error {
 	}
 	it.Notes = append(it.Notes, now+" "+who+text)
 	emit(it, now, "note", value(o, "session", os.Getenv("MW_SESSION")), text)
+	if cf.has {
+		addCostEvent(it, value(o, "session", os.Getenv("MW_SESSION")), text, cf)
+	}
 	touchSession(w, value(o, "session", os.Getenv("MW_SESSION")), now)
 	it.Updated = now
 	if err := save(path, w); err != nil {

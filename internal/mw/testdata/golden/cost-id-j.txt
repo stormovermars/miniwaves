@@ -1,0 +1,31 @@
+{
+  "tenant": "mac",
+  "id": "STR-001",
+  "own": 100000,
+  "children": 267500,
+  "total": 367500,
+  "records": 1,
+  "by_model": {
+    "sonnet": 367500
+  },
+  "rows": [
+    {
+      "id": "TSK-001",
+      "kind": "task",
+      "status": "ready",
+      "title": "Parse N",
+      "own": 250500,
+      "total": 250500,
+      "archived": false
+    },
+    {
+      "id": "TSK-003",
+      "kind": "task",
+      "status": "ready",
+      "title": "Old spike work",
+      "own": 17000,
+      "total": 17000,
+      "archived": true
+    }
+  ]
+}

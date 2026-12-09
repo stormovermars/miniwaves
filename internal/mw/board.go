@@ -109,11 +109,14 @@ type Event struct {
 	On     string `json:"on,omitempty"` // block events: the item this one waits for (mw block --on ID)
 	// Options are the 2 to 4 allowed answers of an ask event (mw ask --option); empty = free text.
 	Options []string `json:"options,omitempty"`
+	// Tokens and Model are set on cost events (mw cost ID --tokens N [--model M]): a recorded token usage.
+	Tokens int    `json:"tokens,omitempty"`
+	Model  string `json:"model,omitempty"`
 
 	extra map[string]json.RawMessage // fields this mw does not know: kept, written back (like Item)
 }
 
-var eventJSONKeys = []string{"at", "action", "by", "note", "on", "options"}
+var eventJSONKeys = []string{"at", "action", "by", "note", "on", "options", "tokens", "model"}
 
 // UnmarshalJSON reads the known fields and keeps unknown ones, so a newer mw's event fields survive a save.
 func (e *Event) UnmarshalJSON(b []byte) error {

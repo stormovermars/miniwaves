@@ -31,7 +31,9 @@ type logRow struct {
 	By      string   `json:"by" toon:"by"`
 	Note    string   `json:"note" toon:"note"`
 	Options []string `json:"options,omitempty" toon:"options,omitempty"` // ask events: the allowed answers
-	Key     string   `json:"key,omitempty" toon:"key,omitempty"`         // tenant/item/content hash, set by log --since
+	Tokens  int      `json:"tokens,omitempty" toon:"tokens,omitempty"`   // cost events: the recorded usage
+	Model   string   `json:"model,omitempty" toon:"model,omitempty"`
+	Key     string   `json:"key,omitempty" toon:"key,omitempty"` // tenant/item/content hash, set by log --since
 	sortKey time.Time
 }
 
@@ -71,7 +73,7 @@ func tenantRows(t *Tenant) []logRow {
 	var rows []logRow
 	for _, it := range t.Items {
 		for _, e := range it.Events {
-			rows = append(rows, logRow{At: e.At, Tenant: t.Slug, Item: it.ID, Action: e.Action, By: e.By, Note: e.Note, Options: e.Options, sortKey: parseTS(e.At)})
+			rows = append(rows, logRow{At: e.At, Tenant: t.Slug, Item: it.ID, Action: e.Action, By: e.By, Note: e.Note, Options: e.Options, Tokens: e.Tokens, Model: e.Model, sortKey: parseTS(e.At)})
 		}
 	}
 	return rows
@@ -200,8 +202,8 @@ func logCommand(path string, w *Workspace, args []string) error {
 			by = "-"
 		}
 		line := fmt.Sprintf("%s  %s  %-8s %-9s %s", shortTS(r.At), r.Tenant, r.Item, r.Action, by)
-		if r.Note != "" {
-			line += "  " + compactText(r.Note, 90)
+		if txt := eventText(Event{Action: r.Action, Note: r.Note, Tokens: r.Tokens, Model: r.Model}); txt != "" {
+			line += "  " + compactText(txt, 90)
 		}
 		fmt.Println(line)
 	}
@@ -240,6 +242,9 @@ type briefDoc struct {
 	ArchivedFrom   string      `json:"archived_from,omitempty"`
 	ArchivedAt     string      `json:"archived_at,omitempty"`
 	ArchivedReason string      `json:"archived_reason,omitempty"`
+	TokensOwn      int         `json:"tokens_own,omitempty"`
+	TokensTotal    int         `json:"tokens_total,omitempty"`
+	estimate       int         // the row's cost estimate in tokens (text view only)
 }
 
 const eventsTail = 5
@@ -376,6 +381,13 @@ func printBriefFull(d briefDoc, verbose, full bool) {
 	if d.Note != "" {
 		fmt.Println("note:", d.Note)
 	}
+	if d.TokensTotal > 0 {
+		line := fmt.Sprintf("tokens: %s (own %s)", fmtTokens(d.TokensTotal), fmtTokens(d.TokensOwn))
+		if d.estimate > 0 {
+			line += " estimate " + fmtTokens(d.estimate)
+		}
+		fmt.Println(line)
+	}
 	if len(d.Children) > 0 {
 		fmt.Println("children:")
 		for _, c := range d.Children {
@@ -395,11 +407,11 @@ func printBriefFull(d briefDoc, verbose, full bool) {
 		fmt.Println("events:")
 		for _, e := range d.Events {
 			line := fmt.Sprintf("  %s  %-9s %s", stamp(e.At), e.Action, orDash(e.By))
-			if e.Note != "" {
+			if txt := eventText(e); txt != "" {
 				if full {
-					line += "  " + e.Note
+					line += "  " + txt
 				} else {
-					line += "  " + compactText(e.Note, 90)
+					line += "  " + compactText(txt, 90)
 				}
 			}
 			fmt.Println(line)
@@ -654,8 +666,8 @@ func logSinceCommand(w *Workspace, o map[string]string) error {
 			by = "-"
 		}
 		line := fmt.Sprintf("%s  %s  %-8s %-9s %s", shortTS(r.At), r.Tenant, r.Item, r.Action, by)
-		if r.Note != "" {
-			line += "  " + compactText(r.Note, 90)
+		if txt := eventText(Event{Action: r.Action, Note: r.Note, Tokens: r.Tokens, Model: r.Model}); txt != "" {
+			line += "  " + compactText(txt, 90)
 		}
 		fmt.Println(line)
 	}

@@ -1,0 +1,10 @@
+PRM-001  prompt  inbox  Token cost per row
+  own       12.5k   (2 records)
+  children  396.5k   (5 rows)
+  total     409k   estimate 300k
+  by model  sonnet 367.5k · haiku 21k · opus 12.5k · unspecified 8k
+STR-001  story  ready  367.5k  Record usage
+  TSK-001  task  ready  250.5k  Parse N
+  TSK-003  task  ready  17k  Old spike work (archived)
+STR-002  story  ready  29k  Roll it up
+  TSK-002  task  ready  21k  Print tree
