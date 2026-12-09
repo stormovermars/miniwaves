@@ -1119,6 +1119,9 @@ func noteCommand(path string, w *Workspace, args []string) error {
 	}
 	it, err := itemByID(t, pos[0])
 	if err != nil {
+		if e := archivedCostErr(path, t.Slug, pos[0], cf); e != nil {
+			return e
+		}
 		return err
 	}
 	text := strings.TrimSpace(strings.Join(pos[1:], " "))

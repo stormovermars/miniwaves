@@ -3,8 +3,10 @@ package mw
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestParseTokens(t *testing.T) {
@@ -224,7 +226,7 @@ func TestCostRollup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := costDocOf(x, "PRM-001")
+	d := costDocOf(x, "PRM-001", nil)
 	// 12.5k own + STR-001 100k + TSK-001 250.5k + archived TSK-003 17k + STR-002 8k + TSK-002 21k
 	if d.Own != 12500 || d.Total != 409000 || d.Children != 396500 || d.Estimate != 300000 || d.Records != 2 {
 		t.Errorf("PRM-001: %+v", d)
@@ -242,13 +244,13 @@ func TestCostRollup(t *testing.T) {
 		t.Errorf("archived child missing from rows: %+v", d.Rows)
 	}
 	// a wave rolls up its members; each row is counted once
-	wv := costDocOf(x, "WAV-001")
+	wv := costDocOf(x, "WAV-001", nil)
 	if wv.Total != 21000 || wv.Children != 21000 {
 		t.Errorf("WAV-001: %+v", wv)
 	}
 	// a cycle of parent links cannot hang or double count
 	x.nodes["PRM-001"].it.Parent = "TSK-001"
-	if got := costDocOf(x, "PRM-001").Total; got != 409000 {
+	if got := costDocOf(x, "PRM-001", nil).Total; got != 409000 {
 		t.Errorf("cycle total %d", got)
 	}
 }
@@ -318,5 +320,214 @@ func TestCostInBoardShowLog(t *testing.T) {
 	l := captureOutput(t, func() { runAll(t, []string{"log", "--action", "cost", "-n", "50"}) })
 	if !strings.Contains(l, "+12k opus") || !strings.Contains(l, "+100k sonnet") || !strings.Contains(l, "+8k") {
 		t.Errorf("log cost text:\n%s", l)
+	}
+}
+
+// ---- review fixes (STR-194) ----
+
+// ageEvents moves every event of the row back by d and saves.
+func ageEvents(t *testing.T, path, id string, d time.Duration) {
+	t.Helper()
+	w, err := load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	it, err := itemByID(&w.Tenants[0], id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range it.Events {
+		it.Events[i].At = parseTS(it.Events[i].At).Add(-d).UTC().Format(time.RFC3339Nano)
+	}
+	if err := save(path, w); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestCostIsNotActivity(t *testing.T) {
+	path := inTempDir(t)
+	t.Setenv("MW_SESSION", "")
+	t.Setenv("MW_TENANT", "")
+	runAll(t, []string{"init", "Mac"}, []string{"gate", "evidence", "off", "--by", "t"},
+		[]string{"add", "task", "stalled row", "-S", "ready"}, // TSK-001
+		[]string{"node", "set", "alpha"}, []string{"start", "TSK-001", "-s", "sa"}, []string{"node", "beat"},
+		[]string{"user", "set", "node.stall=60"})
+	ageEvents(t, path, "TSK-001", 3*time.Hour)
+	w, _ := load(path)
+	beforeAt, beforeID, beforeAct := lastActivity(&w.Tenants[0])
+	beforeLast, _ := lastLogEvent(w.Tenants[0].Items[0])
+	runAll(t, []string{"cost", "TSK-001", "--tokens", "5k"})
+	w, _ = load(path)
+	at, id, act := lastActivity(&w.Tenants[0])
+	if at != beforeAt || id != beforeID || act != beforeAct || act == "cost" {
+		t.Errorf("lastActivity moved: %s %s %s -> %s %s %s", beforeAt, beforeID, beforeAct, at, id, act)
+	}
+	if e, ok := lastLogEvent(w.Tenants[0].Items[0]); !ok || e.Action == "cost" || e.At != beforeLast.At {
+		t.Errorf("lastLogEvent: %+v", e)
+	}
+	// the stall detector still sees the silence
+	a := fleetNodeOf(fleetJSON(t), "alpha")
+	if len(a.Stalled) != 1 || !strings.Contains(a.Stalled[0].Why, "no log entry") || len(a.InFlight) != 0 {
+		t.Errorf("stall hidden by a cost record: %+v", a)
+	}
+	// the board line, and a row with only cost events has no last event
+	if b := captureOutput(t, func() { runAll(t, []string{"board"}) }); !strings.Contains(b, "last: 3h ago TSK-001 start") && !strings.Contains(b, "TSK-001 start") {
+		t.Errorf("board last line moved:\n%s", b)
+	}
+	if _, ok := lastLogEvent(Item{Events: []Event{{Action: "cost", Tokens: 1}}}); ok {
+		t.Error("a row with only cost events has no log event")
+	}
+	// news and board -A derive from lastActivity: same value
+	if x, _, _ := lastActivity(&w.Tenants[0]); x != beforeAt {
+		t.Error("news LastChange input moved")
+	}
+	if st := itemStamp(w.Tenants[0].Items[0]); st != beforeLast.At {
+		t.Errorf("news itemStamp moved to %s", st)
+	}
+	// mw log still shows the cost event
+	if l := captureOutput(t, func() { runAll(t, []string{"log", "--action", "cost"}) }); !strings.Contains(l, "+5k") {
+		t.Errorf("log lost the cost event:\n%s", l)
+	}
+}
+
+func TestCostBoardAOrderUnaffected(t *testing.T) {
+	path := inTempDir(t)
+	t.Setenv("MW_SESSION", "")
+	t.Setenv("MW_TENANT", "")
+	runAll(t, []string{"init", "One"}, []string{"add", "task", "a"},
+		[]string{"tenant", "add", "two", "Two"}, []string{"add", "task", "b", "-t", "two"})
+	runAll(t, []string{"cost", "TSK-001", "-t", "one", "--tokens", "9k"}) // later than everything on tenant two
+	w, _ := load(path)
+	at := map[string]string{}
+	for i := range w.Tenants {
+		at[w.Tenants[i].Slug], _, _ = lastActivity(&w.Tenants[i])
+	}
+	if parseTS(at["one"]).After(parseTS(at["two"])) {
+		t.Errorf("a cost record made tenant one the most recently active: %v", at)
+	}
+}
+
+func TestArchivedNoteDoneTokens(t *testing.T) {
+	path := costBoard(t)
+	runAll(t, []string{"archive", "-t", "mac", "TSK-001"}, []string{"archive", "-t", "mac", "TSK-003"})
+	snap := func() string { b, _ := os.ReadFile(path); return string(b) }
+	before := snap()
+	for _, args := range [][]string{
+		{"note", "-t", "mac", "TSK-001", "hi", "--tokens", "5k"},
+		{"done", "-t", "mac", "TSK-003", "ok", "--tokens", "5k"},
+	} {
+		err := run(args)
+		if err == nil || !strings.Contains(err.Error(), "is archived: mw restore") {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	for _, args := range [][]string{
+		{"note", "-t", "mac", "TSK-001", "hi"},
+		{"done", "-t", "mac", "TSK-003", "ok"},
+	} {
+		err := run(args)
+		if err == nil || !strings.Contains(err.Error(), "not found") || strings.Contains(err.Error(), "archived") {
+			t.Errorf("%v without --tokens: %v", args, err)
+		}
+	}
+	if snap() != before {
+		t.Error("a refused command wrote the board")
+	}
+}
+
+func TestCostIDRefusesLimitFull(t *testing.T) {
+	costBoard(t)
+	for _, args := range [][]string{{"cost", "TSK-001", "-n", "3"}, {"cost", "TSK-001", "--full"}} {
+		err := run(args)
+		if err == nil || errCode(err) != "USAGE" {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	runAll(t, []string{"cost", "-n", "3"}, []string{"cost", "--full"}) // the top list keeps them
+}
+
+func TestContextHasNoTokensLine(t *testing.T) {
+	costFixture(t)
+	if b := captureOutput(t, func() { runAll(t, []string{"board"}) }); !strings.Contains(b, "tokens:") {
+		t.Fatalf("board lost its tokens line:\n%s", b)
+	}
+	if c := captureOutput(t, func() { runAll(t, []string{"context"}) }); strings.Contains(c, "tokens:") {
+		t.Errorf("context shows the tokens line:\n%s", c)
+	}
+}
+
+func TestCostTreeAlignAndSingular(t *testing.T) {
+	costFixture(t)
+	out := captureOutput(t, func() { runAll(t, []string{"cost", "-t", "mac", "STR-002"}) })
+	if !strings.Contains(out, "(1 row)") || strings.Contains(out, "(1 rows)") {
+		t.Errorf("singular:\n%s", out)
+	}
+	lines := strings.Split(out, "\n")
+	var cols []int
+	for _, l := range lines {
+		for _, k := range []string{"  own ", "  children ", "  total "} {
+			if strings.HasPrefix(l, k) {
+				rest := strings.TrimLeft(strings.TrimPrefix(l, strings.TrimRight(k, " ")), " ")
+				_ = rest
+				i := strings.IndexAny(l, "0123456789")
+				j := i + strings.IndexAny(l[i:], " ")
+				if j < i {
+					j = len(l)
+				}
+				cols = append(cols, j) // end column of the value
+			}
+		}
+	}
+	if len(cols) != 3 || cols[0] != cols[1] || cols[1] != cols[2] {
+		t.Errorf("values not right-aligned: %v\n%s", cols, out)
+	}
+}
+
+func TestBoardTokensLineCycle(t *testing.T) {
+	path := costFixture(t)
+	w, _ := load(path)
+	// a parent cycle between the only rows leaves no top-level row
+	for i := range w.Tenants[0].Items {
+		w.Tenants[0].Items[i].Parent = "PRM-001"
+	}
+	w.Tenants[0].Items[0].Parent = "STR-001"
+	if err := save(path, w); err != nil {
+		t.Fatal(err)
+	}
+	w, _ = load(path)
+	line := boardTokensLine(&w.Tenants[0])
+	if !strings.HasPrefix(line, "tokens: ") || strings.Contains(line, "top") {
+		t.Errorf("cycle line: %q", line)
+	}
+}
+
+func TestModelValidation(t *testing.T) {
+	costBoard(t)
+	for _, args := range [][]string{
+		{"cost", "TSK-002", "--model", ""},
+		{"note", "TSK-002", "hi", "--model", ""},
+		{"done", "TSK-002", "ok", "--model", ""},
+		{"cost", "TSK-002", "--tokens", "5", "--model", strings.Repeat("é", 41)},
+	} {
+		if err := run(args); err == nil || errCode(err) != "USAGE" {
+			t.Errorf("%v: %v", args, err)
+		}
+	}
+	runAll(t, []string{"cost", "TSK-002", "--tokens", "5", "--model", strings.Repeat("é", 40)}) // 80 bytes, 40 characters
+}
+
+func TestDoneAttachOnlyCostActor(t *testing.T) {
+	path := costBoard(t)
+	src := filepath.Join(t.TempDir(), "late.txt")
+	os.WriteFile(src, []byte("late"), 0644)
+	runAll(t, []string{"add", "task", "worker row", "-S", "ready"}, // TSK-004
+		[]string{"start", "TSK-004", "-s", "worker"},
+		[]string{"done", "TSK-004", "ok", "--tokens", "1k", "-s", "worker"}) // main path
+	main := rowEvents(t, path, "TSK-004")
+	mainBy := main[len(main)-1].By
+	runAll(t, []string{"done", "TSK-004", "again", "--tokens", "5k", "-s", "worker", "--evidence", src}) // attach-only
+	ev := rowEvents(t, path, "TSK-004")
+	if e := ev[len(ev)-1]; e.Action != "cost" || e.By != mainBy || mainBy == "" {
+		t.Errorf("attach-only cost by %q, main path %q", e.By, mainBy)
 	}
 }

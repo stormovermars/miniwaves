@@ -84,6 +84,9 @@ func lastActivity(t *Tenant) (string, string, string) {
 	var at, id, act string
 	var best time.Time
 	for _, r := range tenantRows(t) {
+		if r.Action == "cost" { // a usage record is not activity
+			continue
+		}
 		if at == "" || !r.sortKey.Before(best) {
 			best, at, id, act = r.sortKey, r.At, r.Item, r.Action
 		}

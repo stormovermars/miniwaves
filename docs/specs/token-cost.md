@@ -20,7 +20,7 @@ A usage record is an event on the row:
 - `Event` gains `Tokens int` (json `tokens,omitempty`) and `Model string` (json `model,omitempty`); add both to `eventJSONKeys`.
 - `tokens` is a whole number of tokens, > 0. `model` is free text (≤ 40 chars, no spaces), optional. `note` optional.
 - An older mw keeps both fields (unknown-field passthrough) and shows the event as action `cost`.
-- Recording usage does not change status, owner or judgement, and does **not** bump `Updated` (it is bookkeeping, often recorded after done; item age must not reset). It does count as session activity only through the event itself (no `touchSession`).
+- Recording usage does not change status, owner or judgement, and does **not** bump `Updated` (it is bookkeeping, often recorded after done; item age must not reset). A cost event is not activity: the "last event" helpers (`lastLogEvent` for fleet stall detection, `lastActivity` for the board "last:" line, `board -A` order and news LastChange) skip it; `mw log` still shows it. No `touchSession`.
 
 ## Commands
 
@@ -34,7 +34,8 @@ mw note ID TEXT... --tokens N [--model M] ...            # also appends a cost e
 
 - `N` accepts `48211`, `48k`, `1.2M` (k = 1 000, M = 1 000 000; case-insensitive; result rounded to a whole token). 0, negative, non-numeric or > 10 000 000 000 → USAGE error, exit 1, nothing written.
 - Works on any state, including done. An archived item: error "ID is archived: mw restore ID first" (exit 1).
-- `--model` without `--tokens` → USAGE error.
+- `--model` without `--tokens` (also an empty `--model ""`) → USAGE error. The 40 limit counts characters, not bytes.
+- `note`/`done ... --tokens` on an archived row → `ID is archived: mw restore ID first` (without `--tokens` they keep the plain "item not found"). `mw cost ID` with `-n`/`--full` → USAGE error.
 - `--tokens` may be given once per command.
 - `done --tokens` on a done row: `done` already fails (0.3.25); `--evidence` attach-only on a done row may carry `--tokens` too (the cost event is appended, no re-close).
 - Prints `[SLUG] ID cost +48.2k tokens (row 120k)`; `-j` prints the cost JSON of the row (below).
@@ -75,7 +76,7 @@ STR-180  android  story  300.0k  ...
 
 ### Board
 
-`mw board` prints one extra line after the totals only when the scope has recorded usage: `tokens: 1.84M · top STR-194 420k, STR-180 300k, TSK-77 90k`. Nothing when zero (existing goldens unchanged).
+`mw board` prints one extra line after the totals only when the scope has recorded usage: `tokens: 1.84M · top STR-194 420k, STR-180 300k, TSK-77 90k`. Nothing when zero (existing goldens unchanged), and not in `mw context`. When no top-level row exists (a parent cycle) the line is only `tokens: N`.
 
 ### Display format
 

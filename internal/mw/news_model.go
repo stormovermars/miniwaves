@@ -554,8 +554,10 @@ func awaitingReviewNote(it Item) bool {
 // itemStamp is the time of an item's last logged event (Updated only when it has none), so the model stays a
 // function of the logged history.
 func itemStamp(it Item) string {
-	if n := len(it.Events); n > 0 {
-		return it.Events[n-1].At
+	for i := len(it.Events) - 1; i >= 0; i-- {
+		if it.Events[i].Action != "cost" { // a usage record is not activity
+			return it.Events[i].At
+		}
 	}
 	return it.Updated
 }

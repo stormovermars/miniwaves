@@ -655,6 +655,11 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 	}
 	it, err := itemByID(t, pos[0])
 	if err != nil {
+		if command == "done" {
+			if e := archivedCostErr(path, t.Slug, pos[0], cf); e != nil {
+				return nil, nil, e
+			}
+		}
 		if command == "reopen" {
 			if _, ok := archivedItem(path, t.Slug, pos[0]); ok {
 				return nil, nil, fmt.Errorf("%s is archived (mw restore brings it back)", strings.ToUpper(pos[0]))
@@ -805,7 +810,7 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 			}
 			it.Updated = time.Now().UTC().Format(time.RFC3339)
 			if cf.has {
-				addCostEvent(it, value(o, "session", os.Getenv("MW_SESSION")), "", cf)
+				addCostEvent(it, actor, "", cf)
 			}
 			if err := save(path, w); err != nil {
 				return nil, nil, err
@@ -1307,6 +1312,11 @@ func printBoard(t *Tenant, sessions []Session, full bool, gates string) {
 // printBoardJ prints the board; with the judge gate on, the percentage counts
 // only done items that are judged.
 func printBoardJ(t *Tenant, sessions []Session, full bool, gates string, judgeOn bool) {
+	printBoardX(t, sessions, full, gates, judgeOn, true)
+}
+
+// printBoardX is printBoardJ; tokens adds the usage line (mw board only, not mw context).
+func printBoardX(t *Tenant, sessions []Session, full bool, gates string, judgeOn bool, tokens bool) {
 	counts := map[string]int{}
 	for _, it := range t.Items {
 		if it.Kind != "wave" {
@@ -1334,8 +1344,10 @@ func printBoardJ(t *Tenant, sessions []Session, full bool, gates string, judgeOn
 	if gates != "" {
 		fmt.Println(gates)
 	}
-	if line := boardTokensLine(t); line != "" {
-		fmt.Println(line)
+	if tokens {
+		if line := boardTokensLine(t); line != "" {
+			fmt.Println(line)
+		}
 	}
 	fmt.Println()
 	needs := needsOf(sessions, t)
@@ -1459,7 +1471,7 @@ func contextCommand(w *Workspace, args []string) error {
 		fmt.Println("Next: nothing ready; refine an inbox item or ask the user.")
 	}
 	fmt.Println("\nCurrent board:")
-	printBoardJ(t, w.allSessions(), true, gatesLine(t, gs), byName(gs, "judge").Effective)
+	printBoardX(t, w.allSessions(), true, gatesLine(t, gs), byName(gs, "judge").Effective, false)
 	return nil
 }
 

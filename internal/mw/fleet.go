@@ -68,8 +68,10 @@ type fleetAny struct {
 const unknownNode = "?"
 
 func lastLogEvent(it Item) (Event, bool) {
-	if n := len(it.Events); n > 0 {
-		return it.Events[n-1], true
+	for i := len(it.Events) - 1; i >= 0; i-- {
+		if it.Events[i].Action != "cost" { // a usage record is not activity
+			return it.Events[i], true
+		}
 	}
 	return Event{}, false
 }

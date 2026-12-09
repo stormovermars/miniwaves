@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Token usage per row (STR-194). A usage record is a "cost" event on the row (Event.Tokens, Event.Model); no
@@ -72,7 +73,7 @@ func costFlagsOf(o map[string]string, args []string) (costFlags, error) {
 	var c costFlags
 	_, hasT := o["tokens"]
 	if !hasT {
-		if o["model"] != "" {
+		if _, hasM := o["model"]; hasM {
 			return c, coded("USAGE", errors.New("--model needs --tokens"))
 		}
 		return c, nil
@@ -95,10 +96,23 @@ func costFlagsOf(o map[string]string, args []string) (costFlags, error) {
 	}
 	c.tokens, c.has, c.note = t, true, strings.TrimSpace(o["note"])
 	c.model = strings.TrimSpace(o["model"])
-	if len(c.model) > 40 || strings.ContainsAny(c.model, " \t\n") {
+	if utf8.RuneCountInString(c.model) > 40 || strings.ContainsAny(c.model, " \t\n") {
 		return c, coded("USAGE", errors.New("--model: at most 40 characters, no spaces"))
 	}
 	return c, nil
+}
+
+// archivedCostErr is the "ID is archived" refusal for a command that records usage on an archived row. It is nil
+// when --tokens was not given (the command keeps its own not-found error) or the row is not archived.
+func archivedCostErr(path, slug, id string, c costFlags) error {
+	if !c.has {
+		return nil
+	}
+	if _, ok := archivedItem(path, slug, id); ok {
+		id = strings.ToUpper(id)
+		return fmt.Errorf("%s is archived: mw restore %s first", id, id)
+	}
+	return nil
 }
 
 // addCostEvent appends a cost event to the row. It never touches Updated or the session.
@@ -307,8 +321,12 @@ type costDoc struct {
 	Rows     []costRowJSON  `json:"rows"`
 }
 
-func costDocOf(x *costIndex, id string) costDoc {
-	t := x.treeOf(id)
+// costDocOf builds the document of row id; tree is its rolled-up tree (x.treeOf(id)), nil to build it here.
+func costDocOf(x *costIndex, id string, tree *costTree) costDoc {
+	t := tree
+	if t == nil {
+		t = x.treeOf(id)
+	}
 	n := x.nodes[id]
 	d := costDoc{Tenant: x.tenant, ID: id, Own: t.own, Children: t.total - t.own, Total: t.total, Records: t.records, ByModel: t.models, Rows: []costRowJSON{}}
 	if n.it.Cost > 0 {
@@ -336,13 +354,16 @@ func costCommand(path string, w *Workspace, args []string) error {
 	if len(pos) > 1 {
 		return coded("USAGE", fmt.Errorf("usage: mw cost [-t SLUG|-A] [ID] [-j] | mw cost ID --tokens N [--model M] [--note TEXT]"))
 	}
-	if _, rec := o["tokens"]; rec || o["model"] != "" || o["note"] != "" {
+	_, hasTokens := o["tokens"]
+	_, hasModel := o["model"]
+	_, hasNote := o["note"]
+	if hasTokens || hasModel || hasNote {
 		return recordCost(path, w, o, pos, args)
 	}
-	if err := allowOptions(o, "tenant", "session", "json", "all", "limit", "full"); err != nil {
-		return err
-	}
 	if len(pos) == 1 {
+		if err := allowOptions(o, "tenant", "session", "json", "all"); err != nil {
+			return coded("USAGE", err)
+		}
 		if o["all"] == "true" {
 			return coded("USAGE", errors.New("mw cost ID takes -t, not -A"))
 		}
@@ -358,17 +379,21 @@ func costCommand(path string, w *Workspace, args []string) error {
 		if _, ok := x.nodes[id]; !ok {
 			return fmt.Errorf("item %s not found", id)
 		}
-		d := costDocOf(x, id)
+		tr := x.treeOf(id)
+		d := costDocOf(x, id, tr)
 		if o["json"] == "true" {
 			return printJSON(d)
 		}
-		printCostTree(x, id, d)
+		printCostTree(x, id, d, tr)
 		return nil
+	}
+	if err := allowOptions(o, "tenant", "session", "json", "all", "limit", "full"); err != nil {
+		return err
 	}
 	return costTop(path, w, o)
 }
 
-func printCostTree(x *costIndex, id string, d costDoc) {
+func printCostTree(x *costIndex, id string, d costDoc, t *costTree) {
 	n := x.nodes[id]
 	head := fmt.Sprintf("%s  %s  %s  %s", id, n.it.Kind, n.it.Status, compactText(n.it.Title, 72))
 	if n.archived {
@@ -379,10 +404,14 @@ func printCostTree(x *costIndex, id string, d costDoc) {
 	if d.Records == 1 {
 		rec = "record"
 	}
-	t := x.treeOf(id)
-	fmt.Printf("  %-9s %s   (%d %s)\n", "own", fmtTokens(d.Own), d.Records, rec)
-	fmt.Printf("  %-9s %s   (%d rows)\n", "children", fmtTokens(d.Children), t.rows)
-	line := fmt.Sprintf("  %-9s %s", "total", fmtTokens(d.Total))
+	rows := "rows"
+	if t.rows == 1 {
+		rows = "row"
+	}
+	wv := max(len(fmtTokens(d.Own)), len(fmtTokens(d.Children)), len(fmtTokens(d.Total)))
+	fmt.Printf("  %-9s %*s   (%d %s)\n", "own", wv, fmtTokens(d.Own), d.Records, rec)
+	fmt.Printf("  %-9s %*s   (%d %s)\n", "children", wv, fmtTokens(d.Children), t.rows, rows)
+	line := fmt.Sprintf("  %-9s %*s", "total", wv, fmtTokens(d.Total))
 	if d.Estimate > 0 {
 		line += "   estimate " + fmtTokens(d.Estimate)
 	}
@@ -556,9 +585,8 @@ func recordCost(path string, w *Workspace, o map[string]string, pos []string, ar
 	}
 	it, err := itemByID(t, pos[0])
 	if err != nil {
-		if _, ok := archivedItem(path, t.Slug, pos[0]); ok {
-			id := strings.ToUpper(pos[0])
-			return fmt.Errorf("%s is archived: mw restore %s first", id, id)
+		if e := archivedCostErr(path, t.Slug, pos[0], costFlags{has: true}); e != nil {
+			return e
 		}
 		return err
 	}
@@ -571,7 +599,7 @@ func recordCost(path string, w *Workspace, o map[string]string, pos []string, ar
 		return err
 	}
 	if o["json"] == "true" {
-		return printJSON(costDocOf(x, it.ID))
+		return printJSON(costDocOf(x, it.ID, nil))
 	}
 	fmt.Printf("[%s] %s cost +%s tokens (row %s)\n", t.Slug, it.ID, fmtTokens(c.tokens), fmtTokens(x.nodes[it.ID].own))
 	return nil
@@ -599,6 +627,9 @@ func boardTokensLine(t *Tenant) string {
 			break
 		}
 		parts = append(parts, r.ID+" "+fmtTokens(r.Total))
+	}
+	if len(parts) == 0 { // a parent cycle leaves no top-level row
+		return "tokens: " + fmtTokens(total)
 	}
 	return "tokens: " + fmtTokens(total) + " · top " + strings.Join(parts, ", ")
 }
