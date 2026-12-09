@@ -29,6 +29,15 @@ Each wave keeps mw's delivery checklist (n/a with a reason where it does not app
 - Concurrency: at most `max_workers` working sessions (`mw jobs show @@JOB@@`) and at most one writing session per repo. Run every heavy build or test through `./buildlock.sh <command>` (Windows: `./buildlock.ps1 <command>`).
 - Questions only a human can answer: `mw ask <ID> <question>`. Decisions: `mw decide <text> --by <name>`.
 
+## Machine load (rules for every session)
+1. Never cap the number of workers; control the heavy steps instead.
+2. Run heavy steps (builds, tests, simulators) under one machine-wide lock, for example `buildlock -- CMD` (here: `./buildlock.sh CMD`, Windows `./buildlock.ps1 CMD`). CI runner jobs take the same lock through job hooks.
+3. Check the load before taking the lock, never while holding it, and wait until it is below the limit (the kit lock does this with `MW_LOAD_MAX=N ./buildlock.sh CMD`). Read the load locale-safe: `LC_ALL=C sysctl -n vm.loadavg` (macOS) or `/proc/loadavg` (Linux). `uptime` can print "16,95", which a naive parse reads as 1695 and then holds the lock for half an hour.
+4. Boot a simulator or emulator only inside a test run and shut it down afterwards; an idle one runs dozens of daemons.
+5. Poll no faster than once per 60 s per check; prefer waiting on the lock or on the process itself.
+6. Keep worktrees and build output outside indexed folders (for example a scratch folder holding a `.metadata_never_index` file).
+7. Workers report only results, verdicts, failures and questions; never "still waiting".
+
 ## Hard rules for every session
 - No push unless the plan says so. Never switch branches in a shared checkout. Never commit builds, evidence or scratch files.
 - <add project rules here: tools to use, folders, forbidden actions>

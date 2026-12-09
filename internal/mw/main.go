@@ -649,6 +649,16 @@ mw fanfare stop
 Play a short clip when a wave closes and a longer finale when a tenant is finished (items exist, none inbox/ready/doing/blocked, no open wave; once per transition).
 Sound only: no banner, dialog or notification. Playback is a detached player (afplay, ffplay, mpv, paplay, Windows .wav) and never fails a board command; Ctrl-C does not stop a finale, "mw fanfare stop" does. A milestone or finale needs 2 or more items; a lone task gets the task beep (at most one per second). One clip at a time: a new milestone or finale stops the one playing. "fetch" downloads public-domain, CC0 and CC-BY pairs; the
 bring-your-own pair folders stay empty until you add fanfare.<ext> and finale.<ext>. Example: mw fanfare set enabled=true`,
+		"load": `mw help load
+Machine-load rules for every session on a shared machine (names and paths are examples):
+1. Never cap the number of workers; control the heavy steps instead.
+2. Run heavy steps (builds, tests, simulators) under one machine-wide lock, for example ` + "`" + `buildlock -- CMD` + "`" + ` (the kit's ` + "`" + `./buildlock.sh CMD` + "`" + `). CI runner jobs take the same lock through job hooks.
+3. Check the load before taking the lock, never while holding it, and wait until it is below the limit (the kit lock does this with ` + "`" + `MW_LOAD_MAX=N` + "`" + `). Read the load locale-safe: ` + "`" + `LC_ALL=C sysctl -n vm.loadavg` + "`" + ` (macOS) or ` + "`" + `/proc/loadavg` + "`" + ` (Linux). ` + "`" + `uptime` + "`" + ` can print "16,95", which a naive parse reads as 1695 and then holds the lock for half an hour.
+4. Boot a simulator or emulator only inside a test run and shut it down afterwards; an idle one runs dozens of daemons.
+5. Poll no faster than once per 60 s per check; prefer waiting on the lock or on the process itself.
+6. Keep worktrees and build output outside indexed folders (for example a scratch folder holding a ` + "`" + `.metadata_never_index` + "`" + ` file).
+7. Workers report only results, verdicts, failures and questions; never "still waiting".
+The kit lock (mw init --kit coordinated) gates on load with MW_LOAD_MAX=N (poll MW_LOAD_POLL seconds, default 60; unset = no gate). See USAGE.md, "Machine load".`,
 		"news": `mw news [--job ID] [--full] [--format md|html|text|json] [--tenant SLUG] [-o PATH|-] [-j]
 mw news --job ID --release [--force] [--format ...] [-j]
 The news bulletin of a job: one model (version 1: job, release, now, happened, next, metrics, summary) drawn as a

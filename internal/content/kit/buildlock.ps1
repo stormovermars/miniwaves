@@ -1,6 +1,7 @@
 # Build lock for job "@@JOB@@": run one heavy build or test at a time.
 # Usage: ./buildlock.ps1 COMMAND [ARGS...]   (exit code = the command's; 75 = timed out waiting)
 # Env: BUILDLOCK_DIR (lock folder), BUILDLOCK_TIMEOUT (seconds to wait, default 1800).
+# Load gate (MW_LOAD_MAX): not available here. Windows has no load average (the processor queue length is a different measure), so when MW_LOAD_MAX is set this script prints a note and runs without the gate; use buildlock.sh under WSL or Git Bash for the gate.
 # The lock is a folder published by one rename (Directory.Move fails when the target exists, so exactly one waiter wins, and
 # the pid file is already inside when the lock appears); a lock whose owner process is gone, or that has no pid file for over a minute, is taken over, one waiter at a time.
 # No param() block: it would make this an advanced script and bind the wrapped command's -v, -o, -e to common parameters.
@@ -10,6 +11,7 @@ $Rest = @($args | Select-Object -Skip 1)
 $lock = if ($env:BUILDLOCK_DIR) { $env:BUILDLOCK_DIR } else { Join-Path ([System.IO.Path]::GetTempPath()) 'buildlock-@@JOB@@' }
 $timeout = if ($env:BUILDLOCK_TIMEOUT) { [int]$env:BUILDLOCK_TIMEOUT } else { 1800 }
 $waited = 0
+if ($env:MW_LOAD_MAX) { [Console]::Error.WriteLine('buildlock: MW_LOAD_MAX is ignored on Windows (no load average); load gate skipped') }
 # New-Item is check-then-create and can succeed for two waiters at once; a rename onto an existing, non-empty folder cannot.
 # A lock folder with no pid file that is older than a minute: its owner died before writing it.
 function Test-PidlessOld([string]$Path) {

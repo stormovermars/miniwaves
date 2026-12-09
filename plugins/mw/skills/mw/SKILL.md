@@ -25,6 +25,16 @@ A tiny board for coding work. Items: prompt (request), story (outcome), task/spi
 - `mw board -A` shows every tenant; `mw log -A -n 20` shows what happened lately; `mw review` shows what waits on a human.
 - Reply short: `DONE ID - result` or `BLOCKED ID - one question`.
 
+## Machine load
+Heavy work shares one machine with every other session. The rules apply to any machine; names and paths are examples.
+1. Never cap the number of workers; control the heavy steps instead.
+2. Run heavy steps (builds, tests, simulators) under one machine-wide lock, for example `buildlock -- CMD` (the kit's `./buildlock.sh CMD`). CI runner jobs take the same lock through job hooks.
+3. Check the load before taking the lock, never while holding it, and wait until it is below the limit (the kit lock does this with `MW_LOAD_MAX=N`). Read the load locale-safe: `LC_ALL=C sysctl -n vm.loadavg` (macOS) or `/proc/loadavg` (Linux). `uptime` can print "16,95", which a naive parse reads as 1695 and then holds the lock for half an hour.
+4. Boot a simulator or emulator only inside a test run and shut it down afterwards; an idle one runs dozens of daemons.
+5. Poll no faster than once per 60 s per check; prefer waiting on the lock or on the process itself.
+6. Keep worktrees and build output outside indexed folders (for example a scratch folder holding a `.metadata_never_index` file).
+7. Workers report only results, verdicts, failures and questions; never "still waiting".
+
 ## Drive
 A drive is one session (the driver) working through another (the remote). mw only records and formats the lines; they travel over SendMessage. Run every mw drive command as a named session (`MW_SESSION` or `-s`, for example `mac-a`).
 - A message that starts with `mw-drive ` is a drive line: record it first, before anything else, passing the line on stdin through a quoted heredoc so the shell never interprets it. Never put the line inside a shell-quoted argument.

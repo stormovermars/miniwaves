@@ -29,3 +29,12 @@ Owner: the news desk session. Reader: the human who owns the job. Rev 1, @@DATE@
 ## Alerts
 - Fire only when a milestone (wave) closes or a new needs-you item appears, once per event. Keep the event ids in the desk's scratch notes and skip ids already listed.
 - Channels are the human's choice: sound is mw's own fanfare, the rest is the chat report, plus a push or email only if the human set one up. No alert for routine progress.
+
+## Machine load (this desk and its helpers)
+1. Never cap the number of workers; control the heavy steps instead.
+2. Run heavy steps (builds, tests, simulators) under one machine-wide lock, for example `buildlock -- CMD` (here: `./buildlock.sh CMD`, Windows `./buildlock.ps1 CMD`). CI runner jobs take the same lock through job hooks.
+3. Check the load before taking the lock, never while holding it, and wait until it is below the limit (the kit lock does this with `MW_LOAD_MAX=N ./buildlock.sh CMD`). Read the load locale-safe: `LC_ALL=C sysctl -n vm.loadavg` (macOS) or `/proc/loadavg` (Linux). `uptime` can print "16,95", which a naive parse reads as 1695 and then holds the lock for half an hour.
+4. Boot a simulator or emulator only inside a test run and shut it down afterwards; an idle one runs dozens of daemons.
+5. Poll no faster than once per 60 s per check; prefer waiting on the lock or on the process itself.
+6. Keep worktrees and build output outside indexed folders (for example a scratch folder holding a `.metadata_never_index` file).
+7. Workers report only results, verdicts, failures and questions; never "still waiting".
