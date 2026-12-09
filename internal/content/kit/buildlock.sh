@@ -1,15 +1,26 @@
 #!/bin/sh
 # Build lock for job "@@JOB@@": run one heavy build or test at a time.
-# Usage: ./buildlock.sh COMMAND [ARGS...]   (exit code = the command's; 75 = timed out waiting)
+# Usage: ./buildlock.sh [--] COMMAND [ARGS...]   (exit code = the command's; 75 = timed out waiting)
 # Env: BUILDLOCK_DIR (lock folder), BUILDLOCK_TIMEOUT (seconds to wait, default 1800).
-# Optional load gate (default off): MW_LOAD_MAX=N waits, BEFORE taking the lock and never while holding it, until the 1-minute load average is below N.
-# MW_LOAD_POLL = seconds between checks (default 60; lower only in tests). The wait counts toward BUILDLOCK_TIMEOUT (exit 75). Load is read with LC_ALL=C
+# Optional load gate (default off): MW_LOAD_MAX=N (positive number) waits, BEFORE taking the lock and never while holding it, until the 1-minute load average is below N; a busy lock sends the waiter back to the gate after each poll.
+# MW_LOAD_POLL = whole seconds between checks (default 60; lower only in tests). Invalid MW_LOAD_MAX/MW_LOAD_POLL/BUILDLOCK_TIMEOUT exit 2. Load wait and lock wait together count toward BUILDLOCK_TIMEOUT (exit 75). Load is read with LC_ALL=C
 # (Linux /proc/loadavg, else `sysctl -n vm.loadavg`, "{ 1.23 4.56 7.89 }"); MW_LOAD_CMD overrides the source (tests). A comma is read as a decimal point; an unreadable load lets the command run, with a note.
 # The lock is a folder; who may create it is decided by a noclobber file "$lock.own" (a shell builtin, O_EXCL: coreutils mkdir is not atomic everywhere, e.g. uutils on Ubuntu 26.04); a lock whose owner process is gone, or that has no pid file for over a minute (its owner died before writing it), is taken over (one waiter at a time, through a "$lock.takeover" file).
-[ $# -gt 0 ] || { echo "usage: $0 COMMAND [ARGS...]" >&2; exit 2; }
+[ "${1:-}" = -- ] && shift
+[ $# -gt 0 ] || { echo "usage: $0 [--] COMMAND [ARGS...]" >&2; exit 2; }
 lock="${BUILDLOCK_DIR:-${TMPDIR:-/tmp}/buildlock-@@JOB@@}"
 timeout="${BUILDLOCK_TIMEOUT:-1800}"
+case "$timeout" in ''|*[!0-9]*) echo "buildlock: BUILDLOCK_TIMEOUT must be a whole number of seconds, got '$timeout'" >&2; exit 2 ;; esac
 waited=0
+gate=0 step=1
+if [ -n "${MW_LOAD_MAX:-}" ]; then
+  max=$(printf '%s' "$MW_LOAD_MAX" | LC_ALL=C tr ',' '.')
+  poll="${MW_LOAD_POLL:-60}"
+  case "$max" in ''|*[!0-9.]*|*.*.*|.) echo "buildlock: MW_LOAD_MAX must be a positive number, got '$MW_LOAD_MAX'" >&2; exit 2 ;; esac
+  LC_ALL=C awk -v m="$max" 'BEGIN { exit !(m+0 > 0) }' || { echo "buildlock: MW_LOAD_MAX must be a positive number, got '$MW_LOAD_MAX'" >&2; exit 2; }
+  case "$poll" in ''|*[!0-9]*|0*) echo "buildlock: MW_LOAD_POLL must be a whole number of seconds, 1 or more, got '$poll'" >&2; exit 2 ;; esac
+  gate=1 step="$poll"
+fi
 load_now() {
   if [ -n "${MW_LOAD_CMD:-}" ]; then raw=$(LC_ALL=C sh -c "$MW_LOAD_CMD" 2>/dev/null)
   elif [ -r /proc/loadavg ]; then raw=$(LC_ALL=C cat /proc/loadavg 2>/dev/null)
@@ -17,28 +28,30 @@ load_now() {
   # first number of the first line, braces dropped, decimal comma turned into a point (never read "16,95" as 1695)
   printf '%s\n' "$raw" | LC_ALL=C tr -d '{}' | LC_ALL=C tr ',' '.' | LC_ALL=C awk 'NR==1 && $1 ~ /^[0-9]+(\.[0-9]*)?$/ {print $1}'
 }
-# load gate: before the lock, never inside it
-if [ -n "${MW_LOAD_MAX:-}" ]; then
-  max=$(printf '%s' "$MW_LOAD_MAX" | LC_ALL=C tr ',' '.')
-  poll="${MW_LOAD_POLL:-60}"
-  while :; do
-    load=$(load_now)
-    if [ -z "$load" ]; then echo "buildlock: cannot read the load average; load gate skipped" >&2; break; fi
-    LC_ALL=C awk -v l="$load" -v m="$max" 'BEGIN { exit !(l+0 < m+0) }' && break
-    if [ "$waited" -ge "$timeout" ]; then
-      echo "buildlock: timed out after ${timeout}s waiting for load $load < $max" >&2
-      exit 75
-    fi
-    sleep "$poll"
-    waited=$((waited + poll))
-  done
-  waited=0
-fi
+# One load check, always made while NOT holding the lock. Returns 0 when the load is below MW_LOAD_MAX (or the gate is off or the load unreadable), 1 when too high.
+told_load=0 told_busy=0
+load_ok() {
+  [ "$gate" = 1 ] || return 0
+  load=$(load_now)
+  if [ -z "$load" ]; then echo "buildlock: cannot read the load average; load gate skipped" >&2; gate=0 step=1; return 0; fi
+  LC_ALL=C awk -v l="$load" -v m="$max" 'BEGIN { exit !(l+0 < m+0) }' && { told_load=0; return 0; }
+  if [ "$told_load" = 0 ]; then echo "buildlock: load $load >= $max, waiting" >&2; told_load=1; fi
+  return 1
+}
+give_up() {
+  if [ "$waited" -ge "$timeout" ]; then
+    echo "buildlock: timed out after ${timeout}s waiting ($1)" >&2
+    exit 75
+  fi
+}
 acquire() {
   ( set -C; : > "$lock.own" ) 2>/dev/null || return 1
   mkdir "$lock" 2>/dev/null || { rm -f "$lock.own"; return 1; }
 }
-while ! acquire; do
+while :; do
+  # load gate first, then one non-blocking try for the lock; a busy lock sends us back to the gate after one poll
+  if ! load_ok; then give_up "load $load >= $max"; sleep "$step"; waited=$((waited + step)); continue; fi
+  acquire && break
   owner=$(cat "$lock/pid" 2>/dev/null)
   # stale = owner process gone (kill -0, then ps: another user's live owner makes kill -0 fail with EPERM, which is not "dead"),
   # or no pid file and the folder is older than a minute (a live owner writes the pid within milliseconds of the mkdir)
@@ -60,12 +73,10 @@ while ! acquire; do
   # a takeover folder left by a crashed waiter is cleared after a minute
   [ -e "$lock.takeover" ] && find "$lock.takeover" -maxdepth 0 -mmin +1 -exec rm -rf {} \; 2>/dev/null
   [ -e "$lock.own" ] && [ ! -d "$lock" ] && find "$lock.own" -maxdepth 0 -mmin +1 -exec rm -f {} \; 2>/dev/null
-  if [ "$waited" -ge "$timeout" ]; then
-    echo "buildlock: timed out after ${timeout}s waiting for $lock (owner ${owner:-unknown})" >&2
-    exit 75
-  fi
-  sleep 1
-  waited=$((waited + 1))
+  give_up "lock $lock, owner ${owner:-unknown}"
+  if [ "$gate" = 1 ] && [ "$told_busy" = 0 ]; then echo "buildlock: lock busy (owner ${owner:-unknown}), waiting" >&2; told_busy=1; fi
+  sleep "$step"
+  waited=$((waited + step))
 done
 echo $$ > "$lock/pid"
 trap 'rm -rf "$lock" "$lock.own"' EXIT

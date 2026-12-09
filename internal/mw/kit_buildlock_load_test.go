@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -96,5 +97,105 @@ func TestKitBuildlockLoadGateLocale(t *testing.T) {
 	}
 	if _, err := os.Stat(ran); err == nil {
 		t.Fatal("ran under high load")
+	}
+}
+
+// Invalid MW_LOAD_MAX, MW_LOAD_POLL and BUILDLOCK_TIMEOUT exit 2 at once and never run the command.
+func TestKitBuildlockLoadGateInvalid(t *testing.T) {
+	script := loadGateScript(t)
+	ran := filepath.Join(t.TempDir(), "ran")
+	t.Setenv("MW_LOAD_CMD", "echo 99")
+	for _, c := range []struct{ max, poll, to string }{
+		{"abc", "1", ""}, {"0", "1", ""}, {"8x", "1", ""}, {"1.2.3", "1", ""},
+		{"10", "0", ""}, {"10", "abc", ""}, {"10", "0.5", ""}, {"10", "-1", ""},
+		{"", "", "abc"},
+	} {
+		t.Setenv("MW_LOAD_MAX", c.max)
+		t.Setenv("MW_LOAD_POLL", c.poll)
+		if c.to != "" {
+			t.Setenv("BUILDLOCK_TIMEOUT", c.to)
+		}
+		if code := runShell(t, script, "touch", ran); code != 2 {
+			t.Errorf("%+v: exit %d", c, code)
+		}
+		if _, err := os.Stat(ran); err == nil {
+			t.Fatalf("%+v: command ran", c)
+		}
+	}
+}
+
+// A busy lock sends the waiter back to the load check: the load is read again before the lock is taken, and a high load then holds it back.
+func TestKitBuildlockLoadGateRecheckAfterBusyLock(t *testing.T) {
+	script := loadGateScript(t)
+	dir := t.TempDir()
+	log, ran, loadFile := filepath.Join(dir, "checks"), filepath.Join(dir, "ran"), filepath.Join(dir, "load")
+	lock := os.Getenv("BUILDLOCK_DIR")
+	if err := os.WriteFile(loadFile, []byte("1.0\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(lock, 0700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(lock, "pid"), []byte(strconv.Itoa(os.Getpid())), 0600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("MW_LOAD_CMD", `echo check >> `+log+`; cat `+loadFile)
+	t.Setenv("MW_LOAD_MAX", "10")
+	t.Setenv("MW_LOAD_POLL", "1")
+	var stderr strings.Builder
+	cmd := exec.Command("sh", script, "touch", ran)
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	time.Sleep(3500 * time.Millisecond)
+	b, _ := os.ReadFile(log)
+	if n := strings.Count(string(b), "check"); n < 3 {
+		t.Fatalf("load rechecked %d times while the lock was busy", n)
+	}
+	// the owner leaves; load goes high: the waiter must not take the lock
+	os.WriteFile(loadFile, []byte("50.0\n"), 0600)
+	os.RemoveAll(lock)
+	time.Sleep(2500 * time.Millisecond)
+	if _, err := os.Stat(ran); err == nil {
+		t.Fatal("took the lock under high load")
+	}
+	os.WriteFile(loadFile, []byte("1.0\n"), 0600)
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatalf("exit: %v", err)
+		}
+	case <-time.After(10 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatal("did not proceed")
+	}
+	if !strings.Contains(stderr.String(), "lock busy") || !strings.Contains(stderr.String(), "waiting") || !strings.Contains(stderr.String(), "load 50.0 >= 10") {
+		t.Fatalf("stderr: %q", stderr.String())
+	}
+}
+
+// One overall timeout covers the load wait and the lock wait; a leading "--" is accepted.
+func TestKitBuildlockDashDashAndTotalTimeout(t *testing.T) {
+	script := loadGateScript(t)
+	ran := filepath.Join(t.TempDir(), "ran")
+	if code := runShell(t, script, "--", "touch", ran); code != 0 {
+		t.Fatalf("--: exit %d", code)
+	}
+	if _, err := os.Stat(ran); err != nil {
+		t.Fatal("command after -- did not run")
+	}
+	t.Setenv("MW_LOAD_CMD", "echo 99")
+	t.Setenv("MW_LOAD_MAX", "10")
+	t.Setenv("MW_LOAD_POLL", "1")
+	t.Setenv("BUILDLOCK_TIMEOUT", "2")
+	start := time.Now()
+	if code := runShell(t, script, "--", "true"); code != 75 {
+		t.Fatalf("timeout: exit %d", code)
+	}
+	if time.Since(start) > 6*time.Second {
+		t.Fatalf("took %v", time.Since(start))
 	}
 }

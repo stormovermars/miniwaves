@@ -923,6 +923,7 @@ Usage:
   mw cost ID --tokens N [--model M] [--note TEXT]   (also mw done/note ... --tokens N) | mw cost [ID] [-t SLUG | -A] [-j]
   mw context [-t SLUG] [-s NAME] [-j]
   mw drive send|recv|resume|status|check ...   session-to-session drives (mw help drive)
+  mw help load                          machine-load rules: lock heavy steps, load gate, no idle simulators, polling
 
 Kinds: prompt, story, task, spike, bug, chore (+ wave via mw wave create)
 States: inbox, ready, doing, blocked, done
