@@ -651,7 +651,7 @@ Sound only: no banner, dialog or notification. Playback is a detached player (af
 bring-your-own pair folders stay empty until you add fanfare.<ext> and finale.<ext>. Example: mw fanfare set enabled=true`,
 		"load": `mw help load
 Machine-load rules for every session on a shared machine (names and paths are examples):
-1. Never cap the number of workers; control the heavy steps instead.
+1. Never cap background workers inside a session; use load control.
 2. Run heavy steps (builds, tests, simulators) under one machine-wide lock, for example ` + "`" + `buildlock -- CMD` + "`" + ` (the kit's ` + "`" + `./buildlock.sh CMD` + "`" + `). CI runner jobs take the same lock through job hooks.
 3. Check the load before taking the lock, never while holding it, and wait until it is below the limit (the kit lock does this with ` + "`" + `MW_LOAD_MAX=N` + "`" + `). Read the load locale-safe: ` + "`" + `LC_ALL=C sysctl -n vm.loadavg` + "`" + ` (macOS) or ` + "`" + `/proc/loadavg` + "`" + ` (Linux). ` + "`" + `uptime` + "`" + ` can print "16,95", which a naive parse reads as 1695 and then holds the lock for half an hour.
 4. Boot a simulator or emulator only inside a test run and shut it down afterwards; an idle one runs dozens of daemons.

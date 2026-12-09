@@ -512,7 +512,7 @@ Who decides whether it plays: the board's `fanfare.enabled` applies until you se
 
 Rules for every session on a shared machine (`mw help load` prints them; the mw skill, PLAN.md and NEWSDESK.md of the kit carry them too). Names and paths are examples.
 
-1. Never cap the number of workers; control the heavy steps instead.
+1. Never cap background workers inside a session; use load control.
 2. Run heavy steps (builds, tests, simulators) under one machine-wide lock, for example `buildlock -- CMD` (the kit's `./buildlock.sh CMD`). CI runner jobs take the same lock through job hooks.
 3. Check the load before taking the lock, never while holding it, and wait until it is below the limit (the kit lock does this with `MW_LOAD_MAX=N`). Read the load locale-safe: `LC_ALL=C sysctl -n vm.loadavg` (macOS) or `/proc/loadavg` (Linux). `uptime` can print "16,95", which a naive parse reads as 1695 and then holds the lock for half an hour.
 4. Boot a simulator or emulator only inside a test run and shut it down afterwards; an idle one runs dozens of daemons.
@@ -520,7 +520,7 @@ Rules for every session on a shared machine (`mw help load` prints them; the mw 
 6. Keep worktrees and build output outside indexed folders (for example a scratch folder holding a `.metadata_never_index` file).
 7. Workers report only results, verdicts, failures and questions; never "still waiting".
 
-The kit lock implements 2, 3 and 5: `MW_LOAD_MAX=N ./buildlock.sh CMD` waits (checking every `MW_LOAD_POLL` seconds, default 60) until the 1-minute load average is below N, then takes the lock (one non-blocking try; a busy lock sends the waiter back to the load check after each poll, so the load is checked again right before the lock is taken); a leading `--` is accepted (`./buildlock.sh -- CMD`); invalid `MW_LOAD_MAX` (must be a positive number), `MW_LOAD_POLL` (whole seconds, 1 or more) or `BUILDLOCK_TIMEOUT` exit 2 without running CMD; the load is read once per check with `LC_ALL=C`, never while the lock is held, and a decimal comma is read as a point. Unset = no gate. Load wait and lock wait together count toward `BUILDLOCK_TIMEOUT`. A workspace made before this change keeps its old buildlock files (init never overwrites); delete them and run `mw init --kit coordinated --job ID` again to get the gate. `buildlock.ps1` has no gate: Windows has no load average, so it prints a note and runs.
+The kit lock implements 2, 3 and 5: `MW_LOAD_MAX=N ./buildlock.sh CMD` waits (checking every `MW_LOAD_POLL` seconds, default 60) until the 1-minute load average is below N, then takes the lock (one non-blocking try; a busy lock is waited for in steps of at most 2 s, and the load is checked again before each attempt, so a freed lock is taken within seconds and never while the load is high); a leading `--` is accepted (`./buildlock.sh -- CMD`); invalid `MW_LOAD_MAX` (must be a positive number), `MW_LOAD_POLL` (whole seconds, 1 or more) or `BUILDLOCK_TIMEOUT` exit 2 without running CMD; the load is read once per check with `LC_ALL=C`, never while the lock is held, and a decimal comma is read as a point. Unset = no gate. Load wait and lock wait together count toward `BUILDLOCK_TIMEOUT`, and the last sleep is cut to what is left, so the total never overshoots it. A workspace made before this change keeps its old buildlock files (init never overwrites); delete them and run `mw init --kit coordinated --job ID` again to get the gate. `buildlock.ps1` has no gate: Windows has no load average, so it prints a note and runs.
 
 ## Archive
 

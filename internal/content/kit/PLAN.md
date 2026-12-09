@@ -30,7 +30,7 @@ Each wave keeps mw's delivery checklist (n/a with a reason where it does not app
 - Questions only a human can answer: `mw ask <ID> <question>`. Decisions: `mw decide <text> --by <name>`.
 
 ## Machine load (rules for every session)
-1. Never cap the number of workers; control the heavy steps instead.
+1. Never cap background workers inside a session; use load control.
 2. Run heavy steps (builds, tests, simulators) under one machine-wide lock, for example `buildlock -- CMD` (here: `./buildlock.sh CMD`, Windows `./buildlock.ps1 CMD`). CI runner jobs take the same lock through job hooks.
 3. Check the load before taking the lock, never while holding it, and wait until it is below the limit (the kit lock does this with `MW_LOAD_MAX=N ./buildlock.sh CMD`). Read the load locale-safe: `LC_ALL=C sysctl -n vm.loadavg` (macOS) or `/proc/loadavg` (Linux). `uptime` can print "16,95", which a naive parse reads as 1695 and then holds the lock for half an hour.
 4. Boot a simulator or emulator only inside a test run and shut it down afterwards; an idle one runs dozens of daemons.

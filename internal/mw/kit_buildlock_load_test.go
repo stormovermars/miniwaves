@@ -11,6 +11,18 @@ import (
 	"time"
 )
 
+// writeAtomic replaces path through a temp file and rename, so a concurrent reader never sees it empty.
+func writeAtomic(t *testing.T, path, content string) {
+	t.Helper()
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, []byte(content), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func loadGateScript(t *testing.T) string {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -50,9 +62,7 @@ func TestKitBuildlockLoadGate(t *testing.T) {
 	if _, err := os.Stat(ran); err == nil {
 		t.Fatal("command ran under high load")
 	}
-	if err := os.WriteFile(loadFile, []byte("{ 1.50 8.00 7.00 }\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeAtomic(t, loadFile, "{ 1.50 8.00 7.00 }\n")
 	select {
 	case err := <-done:
 		if err != nil {
@@ -130,9 +140,7 @@ func TestKitBuildlockLoadGateRecheckAfterBusyLock(t *testing.T) {
 	dir := t.TempDir()
 	log, ran, loadFile := filepath.Join(dir, "checks"), filepath.Join(dir, "ran"), filepath.Join(dir, "load")
 	lock := os.Getenv("BUILDLOCK_DIR")
-	if err := os.WriteFile(loadFile, []byte("1.0\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
+	writeAtomic(t, loadFile, "1.0\n")
 	if err := os.Mkdir(lock, 0700); err != nil {
 		t.Fatal(err)
 	}
@@ -150,19 +158,27 @@ func TestKitBuildlockLoadGateRecheckAfterBusyLock(t *testing.T) {
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()
-	time.Sleep(3500 * time.Millisecond)
-	b, _ := os.ReadFile(log)
-	if n := strings.Count(string(b), "check"); n < 3 {
-		t.Fatalf("load rechecked %d times while the lock was busy", n)
+	// wait for the checks to show up (generous bound: each check spawns several processes, slow under heavy load)
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		b, _ := os.ReadFile(log)
+		if strings.Count(string(b), "check") >= 3 {
+			break
+		}
+		if time.Now().After(deadline) {
+			_ = cmd.Process.Kill()
+			t.Fatalf("load rechecked %d times in 60 s while the lock was busy", strings.Count(string(b), "check"))
+		}
+		time.Sleep(200 * time.Millisecond)
 	}
 	// the owner leaves; load goes high: the waiter must not take the lock
-	os.WriteFile(loadFile, []byte("50.0\n"), 0600)
+	writeAtomic(t, loadFile, "50.0\n")
 	os.RemoveAll(lock)
 	time.Sleep(2500 * time.Millisecond)
 	if _, err := os.Stat(ran); err == nil {
 		t.Fatal("took the lock under high load")
 	}
-	os.WriteFile(loadFile, []byte("1.0\n"), 0600)
+	writeAtomic(t, loadFile, "1.0\n")
 	select {
 	case err := <-done:
 		if err != nil {
