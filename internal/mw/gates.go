@@ -16,7 +16,7 @@ import (
 )
 
 // version is the mw release; schema is currentSchema.
-var version = "0.3.25"
+var version = "0.3.26"
 
 var gateNames = []string{"evidence", "acceptance", "judge"}
 

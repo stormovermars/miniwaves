@@ -110,3 +110,7 @@ No schema change (still 9), no migration step. `mw ask ID QUESTION --option A --
 ## 0.3.25
 
 No schema change (still 9), no migration step. `mw done` on a row that is already done now exits 1 instead of re-closing it; scripts that relied on the silent re-close must check the state first (or pass `--evidence` to only attach files).
+
+## 0.3.26
+
+No schema change (still 9), no migration step. Archive entries gain optional `archived_from` / `archived_at`; an older mw reads and keeps them. Per-item `mw archive ID` from an older mw is not available; use 0.3.26 or newer.
