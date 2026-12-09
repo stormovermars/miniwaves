@@ -2,7 +2,7 @@
 # Build lock for job "@@JOB@@": run one heavy build or test at a time.
 # Usage: ./buildlock.sh [--] COMMAND [ARGS...]   (exit code = the command's; 75 = timed out waiting)
 # Env: BUILDLOCK_DIR (lock folder), BUILDLOCK_TIMEOUT (seconds to wait, default 1800).
-# Optional load gate (default off): MW_LOAD_MAX=N (positive number) waits, BEFORE taking the lock and never while holding it, until the 1-minute load average is below N; a busy lock is waited for in steps of at most 2 s, and the gate is re-run before each attempt. The total wait never passes BUILDLOCK_TIMEOUT.
+# Optional load gate (default off): MW_LOAD_MAX=N (positive number) waits, BEFORE taking the lock and never while holding it, until the 1-minute load average is below N; a busy lock is waited for in steps of at most 2 s without reading the load, and the gate runs when the lock looks free, before each acquire attempt. The total wait never passes BUILDLOCK_TIMEOUT.
 # MW_LOAD_POLL = whole seconds between checks (default 60; lower only in tests). Invalid MW_LOAD_MAX/MW_LOAD_POLL/BUILDLOCK_TIMEOUT exit 2. Load wait and lock wait together count toward BUILDLOCK_TIMEOUT (exit 75). Load is read with LC_ALL=C
 # (Linux /proc/loadavg, else `sysctl -n vm.loadavg`, "{ 1.23 4.56 7.89 }"); MW_LOAD_CMD overrides the source (tests). A comma is read as a decimal point; an unreadable load lets the command run, with a note.
 # The lock is a folder; who may create it is decided by a noclobber file "$lock.own" (a shell builtin, O_EXCL: coreutils mkdir is not atomic everywhere, e.g. uutils on Ubuntu 26.04); a lock whose owner process is gone, or that has no pid file for over a minute (its owner died before writing it), is taken over (one waiter at a time, through a "$lock.takeover" file).
@@ -11,6 +11,7 @@
 lock="${BUILDLOCK_DIR:-${TMPDIR:-/tmp}/buildlock-@@JOB@@}"
 timeout="${BUILDLOCK_TIMEOUT:-1800}"
 case "$timeout" in ''|*[!0-9]*) echo "buildlock: BUILDLOCK_TIMEOUT must be a whole number of seconds, got '$timeout'" >&2; exit 2 ;; esac
+while [ "${#timeout}" -gt 1 ] && [ "${timeout#0}" != "$timeout" ]; do timeout="${timeout#0}"; done # base 10: 09 is 9, 010 is 10
 waited=0
 gate=0 step=1
 if [ -n "${MW_LOAD_MAX:-}" ]; then
@@ -56,9 +57,14 @@ acquire() {
   mkdir "$lock" 2>/dev/null || { rm -f "$lock.own"; return 1; }
 }
 while :; do
-  # load gate first, then one non-blocking try for the lock; a busy lock sends us back to the gate after one poll
-  if ! load_ok; then give_up "load $load >= $max"; nap "$step"; continue; fi
-  acquire && break
+  # With the gate on, the load is read only when the lock looks free: load gate first, then one non-blocking try for the lock.
+  # A lock that looks busy is waited for in steps of at most 2 s without reading the load (the stale check below still runs).
+  busy_now=0
+  [ "$gate" = 1 ] && [ -d "$lock" ] && busy_now=1
+  if [ "$busy_now" = 0 ]; then
+    if ! load_ok; then give_up "load $load >= $max"; nap "$step"; continue; fi
+    acquire && break
+  fi
   owner=$(cat "$lock/pid" 2>/dev/null)
   # stale = owner process gone (kill -0, then ps: another user's live owner makes kill -0 fail with EPERM, which is not "dead"),
   # or no pid file and the folder is older than a minute (a live owner writes the pid within milliseconds of the mkdir)
@@ -82,7 +88,7 @@ while :; do
   [ -e "$lock.own" ] && [ ! -d "$lock" ] && find "$lock.own" -maxdepth 0 -mmin +1 -exec rm -f {} \; 2>/dev/null
   give_up "lock $lock, owner ${owner:-unknown}"
   if [ "$gate" = 1 ] && [ "$told_busy" = 0 ]; then echo "buildlock: lock busy (owner ${owner:-unknown}), waiting" >&2; told_busy=1; fi
-  # a busy lock is waited for in short steps (at most 2 s) so a freed lock is taken soon; the load gate runs again before each attempt
+  # a busy lock is waited for in short steps (at most 2 s) so a freed lock is taken soon; the load is not read while it looks busy
   busy="$step"; [ "$busy" -le 2 ] || busy=2
   nap "$busy"
 done
