@@ -1,0 +1,48 @@
+country	work_start	work_end	lunch_start	lunch_end	confidence	source_url	note
+RO	unknown	unknown	-	-	none	-	No source found (trade.gov guide 404, no search hit); left unknown
+HU	09:00	17:00	-	-	medium	https://www.trade.gov/country-commercial-guides/hungary-business-travel	Business hours 9-17, often close early Friday; working through lunch is common (lunch not documented)
+DE	09:00	17:00	12:00	13:00	medium	https://export.businesswales.gov.wales/en/explore-market-potential/country-profiles/germany/business-practices	Expat/business guides: 9-17 with 1h lunch; trade.gov says start 8-9, end 16-17; legal min break 30 min
+AT	08:00	17:00	12:00	13:00	low	https://expatica.com/at/working/employment-basics/austria-business-culture-75457	Many at desk by 8, hour-long lunch; times inferred
+FR	09:00	18:00	?	?	medium	https://www.trade.gov/country-commercial-guides/france-business-travel	Hours 9-18 documented; lunch timing not documented (French lunches long, ~12:30-14:00 anecdotally)
+ES	09:00	18:00	14:00	16:00	medium	https://www.trade.gov/country-commercial-guides/spain-business-travel	Small businesses close 14-16; many offices 9-14 + 16-19; jornada intensiva in summer
+IT	09:00	18:00	13:00	14:00	medium	https://www.trade.gov/country-commercial-guides/italy-business-travel	Usual hours 8/9-12/13 and 14-17/18 with midday gap; gap length varies
+PT	09:00	18:00	13:00	14:00	medium	https://www.expatica.com/pt/working/employment-basics/business-culture-in-portugal-104312/	Private offices 9-18 with 1h lunch; public bodies often 12:30-14:00 or longer; sources vary
+GB	09:00	17:00	12:00	13:00	medium	https://en.wikipedia.org/wiki/Business_hours	9-to-5 standard (trade.gov says 8-17); lunch about 1h around noon (weak source: Doodle)
+IE	09:30	17:30	13:00	14:00	high	https://www.trade.gov/country-commercial-guides/ireland-business-travel	Customary hours 9:00-17:30 with lunch 13:00-14:00 (explicit)
+NL	08:30	17:30	12:30	13:00	medium	https://www.trade.gov/country-commercial-guides/netherlands-business-travel	Offices ~8:30-17:30; lunch is short (~30 min, often at desk); exact time inferred
+BE	08:30	17:30	12:30	13:30	medium	https://www.trade.gov/country-commercial-guides/belgium-business-travel	Offices 8:30-17:30 with 30-60 min lunch; time inferred
+PL	08:00	16:00	-	-	medium	https://www.trade.gov.pl/en/?p=49626	Polish trade portal: 8-16 without formal lunch; US guide says public 8-16, private 9-17
+CZ	08:00	16:30	?	?	medium	https://www.trade.gov/country-commercial-guides/czech-republic-business-travel	Typical day 8:00-16:30 with a lunch break (length/time not given)
+SE	08:00	17:00	12:00	13:00	medium	https://www.worldtravelguide.net/guides/europe/sweden/business-communications	US guide 8-17; WTG 8-16 with lunch 12-13; early finish on Fridays common
+NO	08:00	16:00	?	?	medium	https://www.trade.gov/country-commercial-guides/norway-business-travel	Business hours 8-16; short lunch (~27 min avg per Nordic labour survey), time not documented
+DK	09:00	16:30	?	?	medium	https://www.trade.gov/country-commercial-guides/denmark-business-travel	Normal hours 9:00-16:30; short lunch (~25 min avg), time not documented
+FI	08:00	17:00	?	?	medium	https://www.trade.gov/country-commercial-guides/finland-business-travel	Business hours 8-17 (public sector 8-16:15); short lunch (~23 min avg)
+GR	08:00	17:00	?	?	low	https://www.trade.gov/country-commercial-guides/greece-business-travel	Private offices 8-17 per US guide; many shops/public offices split or end ~14-15; siesta anecdotal; no lunch time documented
+TR	08:30	17:30	12:00	13:00	medium	https://www.trade.gov/country-commercial-guides/turkey-business-travel	Business hours 8:30-17:30 (US guide); lunch ~12-13 per expat guide (older)
+US	09:00	17:00	?	?	medium	https://en.wikipedia.org/wiki/Business_hours	9-to-5 convention; lunch not formally documented (typically ~1h around noon)
+CA	09:00	17:00	?	?	medium	https://www.trade.gov/country-commercial-guides/canada-business-travel	US guide: day starts 8-9; 9-17 is the convention; lunch not documented
+MX	09:00	18:00	14:00	16:00	medium	https://www.trade.gov/country-commercial-guides/mexico-business-travel	Mexico City offices 8-10 to 18-19; comida 14:00-16:00; Fri often early close; some 7-14 + 16-18
+BR	09:00	18:00	12:00	13:00	medium	https://www.trade.gov/country-commercial-guides/brazil-business-travel	Offices 9-18; legal 1h lunch (business lunches 1-2h); start time of lunch inferred
+AR	09:00	18:00	13:00	14:00	medium	https://www.trade.gov/country-commercial-guides/argentina-business-travel	Offices 9-18 Mon-Fri with 1h midday break; business lunches 13-15
+CL	09:00	18:00	13:00	14:00	medium	https://www.trade.gov/country-commercial-guides/chile-business-travel	Business day 9-18; lunch around 13:00 (business lunches up to 2h)
+CN	09:00	18:00	12:00	13:30	medium	https://english.beijing.gov.cn/contactus/faqs/list/202006/t20200627_1932988.html	Beijing gov FAQ: 8-17 or 9-18, lunch ~11:30-13:30; wujiao nap common; 1-2h midday break
+JP	09:00	17:30	12:00	13:00	high	https://www.trade.gov/country-commercial-guides/japan-business-travel	Workweek 9:00-17:30; lunch 12:00-13:00 sharp (overtime common)
+KR	09:00	18:00	12:00	13:00	high	https://www.trade.gov/country-commercial-guides/south-korea-business-travel	Offices 9-18; lunch 12-13
+IN	09:00	17:30	13:00	14:00	high	https://www.trade.gov/country-commercial-guides/india-business-travel	9:00-17:30; lunch about 30 min between 13-14
+ID	09:00	17:00	?	?	medium	https://www.trade.gov/country-commercial-guides/indonesia-business-travel	Commerce 9-17 (government 7:30-16); Friday prayers 12-13 shift the midday break
+PH	unknown	unknown	-	-	none	-	No source found (trade.gov 404, no search hit); left unknown
+VN	08:00	17:00	12:00	13:30	medium	https://maisonoffice.vn/en/legal/vietnam-business-culture	8-17; lunch ~12-13:30, often with a nap (VnExpress); US guide: 8-17 with 1h lunch
+TH	08:00	17:00	12:00	13:00	medium	https://www.trade.gov/country-commercial-guides/thailand-business-travel	Bangkok offices 8-17 (some 8:30-17:30/9-18); lunch 12-13
+MY	unknown	unknown	-	-	none	-	No source found (trade.gov 404); left unknown
+SG	08:30	17:00	?	?	medium	https://www.trade.gov/country-commercial-guides/singapore-business-travel	Normal hours 8:30-17:00; lunch time not documented
+AU	09:00	17:00	?	?	medium	https://www.trade.gov/country-commercial-guides/australia-business-travel	Office hours 9-17; lunch not documented
+NZ	09:00	17:00	?	?	low	https://en.wikipedia.org/wiki/Business_hours	Wikipedia lists 9-17 for NZ; US guide only says 5-day week; no lunch data
+ZA	08:00	17:00	?	?	medium	https://www.trade.gov/country-commercial-guides/south-africa-business-travel	Business hours 8-17 weekdays; lunch not documented
+NG	08:00	16:00	13:00	14:00	high	https://www.trade.gov/country-commercial-guides/nigeria-business-travel	Offices 8-16, closed for lunch 13-14 (Fri early close in the north)
+EG	08:00	16:30	?	?	medium	https://www.trade.gov/country-commercial-guides/egypt-business-travel	Sun-Thu 8:00-16:30; no lunch documented
+SA	unknown	unknown	-	-	low	https://www.trade.gov/country-commercial-guides/saudi-arabia-business-travel	Irregular: Sun-Thu, companies often close 2-4h in afternoon and reopen into evening; no typical start/end documented
+AE	08:00	18:00	?	?	medium	https://www.trade.gov/country-commercial-guides/united-arab-emirates-business-travel	Many firms Mon-Thu 8-18 and Fri 8-12 (gov 7:30-15:30); no lunch documented
+IL	08:00	17:00	?	?	medium	https://www.trade.gov/country-commercial-guides/israel-business-travel	Sun-Thu 8-17; occasionally Fri morning; no lunch documented
+IR	unknown	unknown	-	-	none	https://www.aljazeera.com/economy/2026/9/21/how-an-economic-squeeze-is-changing-everyday-life-and-work-for-iranians	Sat-Wed; sources conflict (7:30-14:30 vs 8-16) and govt cut attendance to 8-13 from Sep 2026; unknown
+RU	09:00	18:00	12:00	13:00	low	https://www.easyexpat.com/en/guides/russia/moscow/work/work-usage.htm	Moscow offices 9-18 with 1h break (WTG says 12-14); legal break 30 min-2h set by employer
+UA	09:00	18:00	?	?	medium	https://www.trade.gov/country-commercial-guides/ukraine-business-travel	Normal hours 9-18, 40h week; lunch not documented

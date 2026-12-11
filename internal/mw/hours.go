@@ -370,10 +370,29 @@ func hoursSettingSpec() (string, bool) {
 			return v, true
 		}
 	}
-	if defaultHoursOverride != "" {
-		return defaultHoursOverride, false
+	return defaultHoursNow(), false
+}
+
+// regionDefault is the per-region default hours and lunch (workhours_gen.go: high and medium confidence only).
+// ok is false for a region without a row.
+func regionDefault(region string) (hours, lunch string, ok bool) {
+	w, ok := regionWork[strings.ToUpper(region)]
+	if !ok {
+		return "", "", false
 	}
-	return defaultHours, false
+	return "workdays " + w.start + "-" + w.end, w.lunch, true
+}
+
+// defaultHoursNow is the default fanfare.hours for a user who set none: the test override, else the region's
+// typical office hours, else the global workdays 08:00-18:00.
+func defaultHoursNow() string {
+	if defaultHoursOverride != "" {
+		return defaultHoursOverride
+	}
+	if h, _, ok := regionDefault(localeRegion()); ok {
+		return h
+	}
+	return defaultHours
 }
 
 var hoursWarned sync.Map
@@ -385,12 +404,9 @@ func activeHours() hoursSpec {
 	h, err := parseHours(spec, region)
 	if err != nil {
 		if _, seen := hoursWarned.LoadOrStore(spec, true); !seen {
-			fmt.Fprintln(os.Stderr, "mw: fanfare.hours:", err, "- using the default", defaultHours)
+			fmt.Fprintln(os.Stderr, "mw: fanfare.hours:", err, "- using the default", defaultHoursNow())
 		}
-		fb := defaultHours
-		if defaultHoursOverride != "" {
-			fb = defaultHoursOverride
-		}
+		fb := defaultHoursNow()
 		h, _ = parseHours(fb, region)
 	}
 	return h
@@ -402,7 +418,7 @@ func hoursDescribe() string {
 	spec, _ := hoursSettingSpec()
 	region := localeRegion()
 	if _, err := parseHours(spec, region); err != nil {
-		spec = defaultHours
+		spec = defaultHoursNow()
 	}
 	where := region
 	if where == "" {

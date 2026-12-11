@@ -73,19 +73,28 @@ var lunchWarned sync.Map
 // defaultLunchOverride replaces the default lunch for a user who set nothing; only tests set it (TestMain: off).
 var defaultLunchOverride string
 
+// defaultLunchNow is the lunch for a user who set none: the test override, else the region's lunch where known
+// ("off" where people work through lunch), else 12:00-13:00.
+func defaultLunchNow() string {
+	if defaultLunchOverride != "" {
+		return defaultLunchOverride
+	}
+	if _, l, ok := regionDefault(localeRegion()); ok && l != "" {
+		return l
+	}
+	return defaultLunch
+}
+
 func lunchSetting() string {
 	v, ok := explicitSetting("fanfare.lunch")
 	if !ok {
-		if defaultLunchOverride != "" {
-			return defaultLunchOverride
-		}
-		return defaultLunch
+		return defaultLunchNow()
 	}
 	if _, _, err := parseLunch(v); err != nil {
 		if _, seen := lunchWarned.LoadOrStore(v, true); !seen {
-			fmt.Fprintln(os.Stderr, "mw: fanfare.lunch:", err, "- using the default", defaultLunch)
+			fmt.Fprintln(os.Stderr, "mw: fanfare.lunch:", err, "- using the default", defaultLunchNow())
 		}
-		return defaultLunch
+		return defaultLunchNow()
 	}
 	return strings.ToLower(v)
 }
@@ -205,6 +214,18 @@ func scheduleDescribe() string {
 		} else {
 			l = "lunch " + l + " on workdays is quiet"
 		}
-		return "schedule: work-hours (" + hoursDescribe() + "; " + l + ")"
+		return "schedule: work-hours (" + hoursDescribe() + "; " + l + ")" + workHoursNote()
 	}
+}
+
+// workHoursNote says "work hours: 09:00-17:00 (default for HU)" when the hours come from the region table.
+func workHoursNote() string {
+	if _, user := hoursSettingSpec(); user || defaultHoursOverride != "" {
+		return ""
+	}
+	r := strings.ToUpper(localeRegion())
+	if w, ok := regionWork[r]; ok {
+		return "\nwork hours: " + w.start + "-" + w.end + " (default for " + r + ")"
+	}
+	return ""
 }

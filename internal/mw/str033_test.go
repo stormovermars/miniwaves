@@ -304,3 +304,62 @@ func TestLeaveCueHonoursHours(t *testing.T) {
 		})
 	}
 }
+
+func TestRegionDefaults(t *testing.T) {
+	cases := []struct {
+		region, hours, lunch string
+	}{
+		{"HU", "workdays 09:00-17:00", "off"}, // works through lunch
+		{"ES", "workdays 09:00-18:00", "14:00-16:00"},
+		{"CN", "workdays 09:00-18:00", "12:00-13:30"},
+		{"US", "workdays 09:00-17:00", "12:00-13:00"}, // lunch time unknown: global default
+		{"RO", "workdays 08:00-18:00", "12:00-13:00"}, // no data
+		{"ZZ", "workdays 08:00-18:00", "12:00-13:00"}, // unknown region
+		{"AT", "workdays 08:00-18:00", "12:00-13:00"}, // low confidence: not used
+	}
+	for _, c := range cases {
+		hoursEnv(t, c.region)
+		if spec, user := hoursSettingSpec(); spec != c.hours || user {
+			t.Errorf("%s hours %q %v want %q", c.region, spec, user, c.hours)
+		}
+		if got := lunchSetting(); got != c.lunch {
+			t.Errorf("%s lunch %q want %q", c.region, got, c.lunch)
+		}
+	}
+	// the Spanish lunch gap is quiet, the Hungarian noon is not
+	hoursEnv(t, "ES")
+	if silentReason(hat(11, 15, 0)) == "" || silentReason(hat(11, 12, 30)) != "" {
+		t.Fatal("ES lunch gap")
+	}
+	hoursEnv(t, "HU")
+	if silentReason(hat(11, 12, 30)) != "" {
+		t.Fatal("HU works through lunch")
+	}
+	if s := scheduleDescribe(); !strings.Contains(s, "work hours: 09:00-17:00 (default for HU)") {
+		t.Fatalf("%s", s)
+	}
+	// explicit settings always win
+	runAll(t, []string{"user", "set", "fanfare.hours=workdays 10:00-12:00", "fanfare.lunch=12:30-13:00"})
+	if silentReason(hat(11, 9, 30)) == "" || silentReason(hat(11, 11, 0)) != "" || silentReason(hat(11, 12, 45)) == "" {
+		t.Fatal("explicit override")
+	}
+	if s := scheduleDescribe(); strings.Contains(s, "default for") {
+		t.Fatalf("explicit hours shown as default: %s", s)
+	}
+}
+
+// Regenerating the table from the TSV gives no diff.
+func TestWorkHoursTableUpToDate(t *testing.T) {
+	if _, err := exec.LookPath("python3"); err != nil {
+		t.Skip("no python3")
+	}
+	script := filepath.Join("..", "..", "scripts", "gen_work_hours.py")
+	b, err := exec.Command("python3", "-I", script, "--check").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	have, _ := os.ReadFile("workhours_gen.go")
+	if strings.ReplaceAll(string(have), "\r\n", "\n") != string(b) {
+		t.Fatal("internal/mw/workhours_gen.go is stale: run scripts/gen_work_hours.py")
+	}
+}

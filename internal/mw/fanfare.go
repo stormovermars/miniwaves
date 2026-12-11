@@ -1163,6 +1163,11 @@ func licenseLine(l string) string {
 func hoursSource() string {
 	_, user := hoursSettingSpec()
 	src := " (default; mw fanfare set hours=always plays at any time)"
+	if r := strings.ToUpper(localeRegion()); defaultHoursOverride == "" {
+		if _, ok := regionWork[r]; ok {
+			src = " (default for " + r + "; mw fanfare set hours=always plays at any time)"
+		}
+	}
 	if user {
 		src = " (fanfare.hours, set by you)"
 	}
