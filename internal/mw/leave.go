@@ -308,6 +308,11 @@ var leaveExtract = func(in, out string) error {
 }
 
 func leaveImport(src string, as map[string]string, out io.Writer) error {
+	return leaveImportHint(src, as, out, true)
+}
+
+// leaveImportHint is leaveImport; hint says whether to end with the "wrong mapping?" line (not after a fetch).
+func leaveImportHint(src string, as map[string]string, out io.Writer, hint bool) error {
 	es, err := os.ReadDir(expandHome(src))
 	if err != nil {
 		return err
@@ -335,17 +340,34 @@ func leaveImport(src string, as map[string]string, out io.Writer) error {
 		if f == "" {
 			continue
 		}
-		vid := filepath.Join(dst, n+strings.ToLower(filepath.Ext(f)))
-		for e := range leaveVideoExts { // a re-import with another extension must not leave the old video behind
-			os.Remove(filepath.Join(dst, n+"."+e))
-		}
-		err := copyFileStream(f, vid)
-		if err != nil {
+		ext := strings.ToLower(filepath.Ext(f))
+		vid := filepath.Join(dst, n+ext)
+		// copy and extract under temporary names first: a failure leaves the old video and audio untouched
+		vidTmp, audTmp := filepath.Join(dst, "."+n+".new"+ext), filepath.Join(dst, "."+n+".new.m4a")
+		cleanup := func() { os.Remove(vidTmp); os.Remove(audTmp) }
+		if err := copyFileStream(f, vidTmp); err != nil {
+			cleanup()
 			fmt.Fprintf(out, "fail %s: %v\n", n, err)
 			failed++
 			continue
 		}
-		if err := leaveExtract(vid, filepath.Join(dst, n+".m4a")); err != nil {
+		if err := leaveExtract(vidTmp, audTmp); err != nil {
+			cleanup()
+			fmt.Fprintf(out, "fail %s audio: %v\n", n, err)
+			failed++
+			continue
+		}
+		for e := range leaveVideoExts { // a re-import with another extension must not leave the old video behind
+			os.Remove(filepath.Join(dst, n+"."+e))
+		}
+		if err := os.Rename(vidTmp, vid); err != nil {
+			cleanup()
+			fmt.Fprintf(out, "fail %s: %v\n", n, err)
+			failed++
+			continue
+		}
+		if err := os.Rename(audTmp, filepath.Join(dst, n+".m4a")); err != nil {
+			cleanup()
 			fmt.Fprintf(out, "fail %s audio: %v\n", n, err)
 			failed++
 			continue
@@ -355,7 +377,9 @@ func leaveImport(src string, as map[string]string, out io.Writer) error {
 	if failed > 0 {
 		return fmt.Errorf("%d import step(s) failed", failed)
 	}
-	fmt.Fprintln(out, "wrong mapping? mw leave import DIR --as man=FILE woman=FILE child=FILE")
+	if hint {
+		fmt.Fprintln(out, "wrong mapping? mw leave import DIR --as man=FILE woman=FILE child=FILE")
+	}
 	return nil
 }
 

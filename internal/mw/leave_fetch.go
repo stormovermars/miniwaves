@@ -3,12 +3,13 @@ package mw
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 )
 
@@ -33,40 +34,45 @@ var leaveAssets = []leaveAsset{
 // leaveReleaseBase is the release download prefix (var so tests can point it at an httptest server).
 var leaveReleaseBase = "https://github.com/stormovermars/" + repoName + "/releases/download/"
 
-// leaveTags are the releases to try in order: the running version's, then the fallback.
-func leaveTags() []string {
-	tags := []string{"v" + strings.TrimPrefix(version, "v")}
-	if tags[0] != leaveFetchFallbackTag {
-		tags = append(tags, leaveFetchFallbackTag)
+// leaveReleaseTags lists the repo's release tags, newest first (best effort: nil when GitHub cannot be read). A var so tests replace it.
+var leaveReleaseTags = func() []string {
+	b, err := httpGet(notesAPI)
+	if err != nil {
+		return nil
+	}
+	var rels []ghNote
+	if json.Unmarshal(b, &rels) != nil {
+		return nil
+	}
+	sort.SliceStable(rels, func(i, j int) bool {
+		return newerVersion(strings.TrimPrefix(rels[j].Tag, "v"), strings.TrimPrefix(rels[i].Tag, "v"))
+	})
+	var tags []string
+	for _, r := range rels {
+		tags = append(tags, r.Tag)
 	}
 	return tags
 }
 
-// getAssetLimited is getAsset with a hard size limit that errors instead of truncating.
-func getAssetLimited(u string, max int64) ([]byte, error) {
-	pu, err := url.Parse(u)
-	if err != nil {
-		return nil, err
+// leaveTags are the releases to try in order: the running version's, then the newest other releases (the videos
+// are carried forward or not; a few 404s are cheap), then the release they were first attached to.
+func leaveTags() []string {
+	cur := "v" + strings.TrimPrefix(version, "v")
+	tags := []string{cur}
+	seen := map[string]bool{cur: true}
+	for _, t := range leaveReleaseTags() {
+		if len(tags) >= 6 {
+			break
+		}
+		if !seen[t] {
+			seen[t] = true
+			tags = append(tags, t)
+		}
 	}
-	if err := assetURLCheck(pu); err != nil {
-		return nil, err
+	if !seen[leaveFetchFallbackTag] {
+		tags = append(tags, leaveFetchFallbackTag)
 	}
-	resp, err := assetClient.Get(u)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != 200 {
-		return nil, fmt.Errorf("GET %s: %s", u, resp.Status)
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
-	if err != nil {
-		return nil, err
-	}
-	if int64(len(b)) > max {
-		return nil, fmt.Errorf("GET %s: larger than %d bytes", u, max)
-	}
-	return b, nil
+	return tags
 }
 
 // leaveFetchOne downloads one asset, trying each tag, and returns bytes whose sha256 matches the pin.
@@ -110,5 +116,6 @@ func leaveFetch(out io.Writer) error {
 	if len(as) != len(leaveNames) {
 		return errors.New("leave fetch: incomplete asset list")
 	}
-	return leaveImport(tmp, as, out)
+	fmt.Fprintln(out, "imported from the release; mw leave status shows them")
+	return leaveImportHint(tmp, as, out, false)
 }

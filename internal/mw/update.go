@@ -79,7 +79,10 @@ func releaseFrom(api string) (*ghRelease, error) {
 func httpGet(url string) ([]byte, error) { return getWith(updateClient, url) }
 
 // getAsset downloads a release asset: GitHub hosts only (redirects included), long timeout.
-func getAsset(u string) ([]byte, error) {
+func getAsset(u string) ([]byte, error) { return getAssetLimited(u, 200<<20) }
+
+// getAssetLimited is getAsset with a size limit that errors instead of truncating.
+func getAssetLimited(u string, max int64) ([]byte, error) {
 	pu, err := url.Parse(u)
 	if err != nil {
 		return nil, err
@@ -87,10 +90,13 @@ func getAsset(u string) ([]byte, error) {
 	if err := assetURLCheck(pu); err != nil {
 		return nil, err
 	}
-	return getWith(assetClient, u)
+	return getLimited(assetClient, u, max)
 }
 
-func getWith(c *http.Client, url string) ([]byte, error) {
+func getWith(c *http.Client, url string) ([]byte, error) { return getLimited(c, url, 200<<20) }
+
+// getLimited GETs url and returns the body, an error when it is larger than max (never a silent truncation).
+func getLimited(c *http.Client, url string, max int64) ([]byte, error) {
 	resp, err := c.Get(url)
 	if err != nil {
 		return nil, err
@@ -99,7 +105,14 @@ func getWith(c *http.Client, url string) ([]byte, error) {
 	if resp.StatusCode != 200 {
 		return nil, fmt.Errorf("GET %s: %s", url, resp.Status)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 200<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, max+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(b)) > max {
+		return nil, fmt.Errorf("GET %s: larger than %d bytes", url, max)
+	}
+	return b, nil
 }
 
 // assetName is the release.yml name for this platform, e.g. miniwaves_Darwin_arm64.tar.gz.
