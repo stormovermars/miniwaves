@@ -24,7 +24,7 @@ Upgrade: `mw update` (checks GitHub releases, verifies the checksum, replaces th
 - `MW_INSTALL_FILE=<path>` makes `install.sh` / `install.ps1` install a local `mw` binary (or a `.tar.gz` / `.zip` holding it) instead of downloading a release; checksum verification is skipped (CI smoke tests).
 - No Claude Code, or the binary only: `go install github.com/stormovermars/miniwaves/cmd/mw@latest` (the binary is named `mw`). By hand: `claude plugin marketplace add stormovermars/miniwaves && claude plugin install mw@miniwaves mw-jobs@miniwaves`.
 
-Open the jobs view: run `/mw-jobs` (or `/mw-news`; `/mw-publish` for a claude.ai artifact; fanfare: `/mw-fanfare`). It renders `jobs.md` with `mw board --md` and the Claude desktop app shows it in its file pane. No panes. Fanfare is switched on with defaults at install (change it with `mw configure`). `mw-watch` (formerly `tidewatch`) is retired; mw-jobs replaces it.
+Open the jobs view: run `/mw-jobs` (or `/mw-news`; `/mw-publish` for a claude.ai artifact; fanfare: `/mw-fanfare`). It renders `jobs.md` with `mw board --md` and the Claude desktop app shows it in its file pane. No panes. Fanfare is switched on with defaults at install (change it with `mw configure`); sounds only play on your region's working days, 08:00-18:00 (`mw fanfare set hours=always` for any time). `mw-watch` (formerly `tidewatch`) is retired; mw-jobs replaces it.
 
 ## Use
 
@@ -63,7 +63,7 @@ All off until you turn them on. Details in [USAGE.md](USAGE.md).
 | Uncapped news lists | `mw news --job ID --full -o FILE` (or `-o -`, `--format json\|text`) | leave `--full` off |
 | Personal settings (fanfare, chat bar, discovery) | `mw configure` (or `mw configure KEY=VALUE...`) | `mw user set KEY=` resets a key |
 | Fanfare set | `mw fanfare use NAME` | `mw fanfare use all` |
-| Fanfare events (`needs-you`, `done`, `finale`, `failed`, `released`, `online`), optionally from another set | `mw fanfare play EVENT`, `mw fanfare use NAME --event E,...`, `mw user set fanfare.quiet=22:00-08:00` | `mw user set fanfare.use.EVENT=` |
+| Fanfare events (`needs-you`, `done`, `finale`, `failed`, `released`, `online`), optionally from another set | `mw fanfare play EVENT`, `mw fanfare use NAME --event E,...`, `mw user set fanfare.hours="Mon-Fri 09:00-17:00"` (sounds only play on working days, `workdays 08:00-18:00` by default; `always` for any time) | `mw user set fanfare.use.EVENT=` |
 | Design questions in rounds, answered with one command (Claude Code skill `mw:grill`; `mw ask ID Q --option A --option B` for a closed question, `mw answer ID --accept`, `mw log -A --action decide --grep TEXT`) | installed with the `mw` plugin | none |
 | mw-jobs md files: jobs, news (Claude Code): `/mw-jobs`, `/mw-news`, `/mw-publish`, `/mw-fanfare` | installed with the `mw` plugin (`mw update --plugins`); no setup, it finds your boards | `claude plugin uninstall mw-jobs` |
 

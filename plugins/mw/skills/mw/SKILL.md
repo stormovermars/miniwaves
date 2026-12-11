@@ -26,7 +26,7 @@ A tiny board for coding work. Items: prompt (request), story (outcome), task/spi
 - Reply short: `DONE ID - result` or `BLOCKED ID - one question`.
 
 ## Fanfare events
-- `mw fanfare play EVENT` (needs-you, done, finale, failed, released, online) is for coordinators only: a worker never plays sounds on its own initiative. Fire `needs-you` only when a question to the user is open. Several events within 10 seconds play one sound; do not repeat or retry a call that printed `coalesced`, `quiet hours` or `fanfare is off`.
+- `mw fanfare play EVENT` (needs-you, done, finale, failed, released, online) is for coordinators only: a worker never plays sounds on its own initiative. Fire `needs-you` only when a question to the user is open. Several events within 10 seconds play one sound; do not repeat or retry a call that printed `coalesced`, `quiet hours`, `outside fanfare.hours` (sounds play only on the user's workdays 08:00-18:00 by default) or `fanfare is off`.
 
 ## Leave cue on demand
 - `mw leave now --reason "why"` cues the user to leave the assistant alone (sound or text, per their `leave.*` settings). Coordinators only: a worker never fires it.

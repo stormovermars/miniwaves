@@ -200,8 +200,6 @@ func inQuiet(spec string, t time.Time) bool {
 	return m >= from || m < to
 }
 
-func quietNow(t time.Time) bool { return inQuiet(fanfareUserSetting("fanfare.quiet"), t) }
-
 // ---- coalescing ----
 
 type coalesceState struct {
@@ -268,13 +266,14 @@ func fireEvent(w *Workspace, ev string, f eventFire) (string, error) {
 	c := fanfareEffective(w)
 	if !f.test {
 		now := nowFunc()
+		why := silentReason(now)
 		// fanfare.enabled gates the automatic wave-close and finale sounds, not an explicit "mw fanfare play"
 		dir := expandHome(c.Dir)
 		switch {
 		case !fanfareOn(c) && len(userEventUse()) == 0: // choosing an event set is the opt-in; otherwise off means silent
 			return "fanfare is off: no sound (mw fanfare on)", nil
-		case quietNow(now):
-			return "quiet hours: no sound", nil
+		case why != "":
+			return why + ": no sound", nil
 		case runningFinaleBeats(dir, ev):
 			return "a finale is playing: " + ev + " skipped", nil
 		case !coalesce(ev, now):

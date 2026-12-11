@@ -986,6 +986,7 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 		if merr != nil {
 			man = "no manifest (mw fanfare fetch)"
 		}
+		fmt.Println("hours: " + hoursDescribe() + hoursSource())
 		fmt.Printf("collection: %d ready, %d unplayable here, %d incomplete, %d empty (bring your own); %s\n", ready, unplayable, incomplete, empty, man)
 		return nil
 	case "sets":
@@ -995,17 +996,26 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 	case "play":
 		return fanfarePlayCommand(path, w, pos)
 	case "list":
+		if o["json"] != "true" {
+			fmt.Fprintln(os.Stderr, "hours: "+hoursDescribe()+hoursSource())
+		}
 		return printData(append([]pairInfo{}, scanPairs(dir)...), o)
 	case "set":
 		if len(pos) == 0 {
-			return errors.New("usage: mw fanfare set enabled=true milestone_seconds=N finale_seconds=N volume=V task_beep=true dir=PATH")
+			return errors.New("usage: mw fanfare set enabled=true milestone_seconds=N finale_seconds=N volume=V task_beep=true dir=PATH hours=SPEC quiet=HH:MM-HH:MM")
 		}
+		userSets, boardSet := map[string]string{}, false
 		for _, kv := range pos {
 			k, v, ok := strings.Cut(kv, "=")
 			if !ok {
 				return fmt.Errorf("%q: expected KEY=VALUE", kv)
 			}
+			if k != "hours" && k != "quiet" {
+				boardSet = true
+			}
 			switch k {
+			case "hours", "quiet": // per-user keys fanfare.hours / fanfare.quiet
+				userSets["fanfare."+k] = v
 			case "enabled":
 				b, e := strconv.ParseBool(v)
 				if e != nil {
@@ -1047,7 +1057,27 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 				}
 				c.Volume = f
 			default:
-				return fmt.Errorf("unknown setting %q (enabled, dir, milestone_seconds, finale_seconds, volume, task_beep)", k)
+				return fmt.Errorf("unknown setting %q (enabled, dir, milestone_seconds, finale_seconds, volume, task_beep, hours, quiet)", k)
+			}
+		}
+		if len(userSets) > 0 {
+			up, e := userConfigPath()
+			if e != nil {
+				return e
+			}
+			if e := updateUserConfig(up, func(uc *UserConfig) (bool, error) {
+				for k, v := range userSets {
+					if e := setUserKey(uc, k, v); e != nil {
+						return false, e
+					}
+				}
+				return true, nil
+			}); e != nil {
+				return e
+			}
+			if !boardSet {
+				fmt.Println("fanfare hours: " + hoursDescribe() + hoursSource())
+				return nil
 			}
 		}
 		w.Fanfare = &c
@@ -1124,4 +1154,18 @@ func licenseLine(l string) string {
 		return "License URL: " + u + "\n"
 	}
 	return ""
+}
+
+// hoursSource says where the active hours come from, for mw fanfare.
+func hoursSource() string {
+	spec, user := hoursSettingSpec()
+	_ = spec
+	src := " (default; mw fanfare set hours=always plays at any time)"
+	if user {
+		src = " (fanfare.hours, set by you)"
+	}
+	if q := fanfareUserSetting("fanfare.quiet"); q != "" {
+		src += "; quiet " + q + " (fanfare.quiet) also applies"
+	}
+	return src
 }

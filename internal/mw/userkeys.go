@@ -35,7 +35,8 @@ var userKeys = []userKey{
 	{Name: "fanfare.use.released", Group: "fanfare", Kind: "set", Default: "", Help: "Set for the released event; empty follows fanfare.use."},
 	{Name: "fanfare.use.online", Group: "fanfare", Kind: "set", Default: "", Help: "Set for the online event; empty follows fanfare.use."},
 	{Name: "fanfare.event_volume", Group: "fanfare", Kind: "volume", Default: "0.3", Help: "Volume (0 to 4, 1 = full) of mw fanfare play and of the events of a per-event set."},
-	{Name: "fanfare.quiet", Group: "fanfare", Kind: "quiet", Default: "", Help: "Quiet hours HH:MM-HH:MM, for example 22:00-08:00: nothing plays then; empty = never quiet."},
+	{Name: "fanfare.hours", Group: "fanfare", Kind: "hours", Default: defaultHours, Help: "When sounds may play: days and a range, for example Mon-Fri 09:00-17:00 (workdays = your region's working days; several entries with ;), always or never. Default workdays 08:00-18:00; always restores sounds at any time."},
+	{Name: "fanfare.quiet", Group: "fanfare", Kind: "quiet", Default: "", Help: "Quiet hours HH:MM-HH:MM, for example 22:00-08:00: nothing plays then, on top of fanfare.hours; empty = no extra quiet range."},
 	{Name: "status.show", Group: "status", Kind: "bool", Default: "true", Help: "Show the mw line in the chat status bar."},
 	{Name: "discover.home", Group: "discover", Kind: "bool", Default: "true", Help: "Also look for boards under your home folder."},
 	{Name: "discover.depth", Group: "discover", Kind: "int", lo: 1, hi: 6, Default: "4", Help: "How many folder levels deep to look for boards."},
@@ -97,6 +98,8 @@ func (k *userKey) allowed() string {
 		return "a number above 0 up to 4"
 	case "quiet":
 		return "HH:MM-HH:MM, for example 22:00-08:00"
+	case "hours":
+		return "days and HH:MM-HH:MM such as Mon-Fri 09:00-17:00, workdays 08:00-18:00, several separated by ;, always or never"
 	case "name":
 		return "at most 64 lowercase letters, numbers and single dashes"
 	}
@@ -143,6 +146,11 @@ func (k *userKey) normalize(val string) (string, error) {
 		return strconv.FormatFloat(f, 'g', -1, 64), nil
 	case "quiet":
 		if _, _, err := parseQuiet(v); err != nil {
+			return bad()
+		}
+		return v, nil
+	case "hours":
+		if _, err := parseHours(v, localeRegion()); err != nil {
 			return bad()
 		}
 		return v, nil
