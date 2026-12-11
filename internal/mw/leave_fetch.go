@@ -17,7 +17,7 @@ import (
 // update's asset client, so the host allowlist and redirect checks are the same as mw update's.
 
 const (
-	leaveFetchFallbackTag = "v0.3.28" // the release the videos were first attached to
+	leaveFetchFallbackTag = "v0.3.29" // the release the videos were first attached to
 	leaveFetchMaxBytes    = 32 << 20  // each video is about 4 MB; anything over this is refused
 )
 

@@ -122,3 +122,7 @@ No schema change (still 9), no migration step. Token usage is a new `cost` event
 ## 0.3.28
 
 No schema change (still 9), no migration step.
+
+## 0.3.29
+
+No schema change (still 9), no migration step.
