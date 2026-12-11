@@ -33,7 +33,7 @@ var validOptions = map[string]bool{
 	"path": true, "body": true, "acceptance": true, "kind": true,
 	"status": true, "limit": true, "json": true, "all": true, "verbose": true,
 	"na": true, "wave": true, "by": true, "no-evidence": true, "evidence-gap": true, "workspace": true, "na-rest": true, "dry-run": true,
-	"since": true, "since-file": true, "follow": true, "exec": true, "poll": true, "kit": true, "job": true, "claim": true, "headless": true, "release": true, "full": true, "force": true, "older-than": true, "except": true, "prompt": true, "days": true, "html": true, "md": true, "out": true, "explain": true, "plugins": true, "ticket": true, "format": true, "width": true, "message": true, "on": true, "claude-session": true, "answerer": true, "to": true, "id": true, "resets": true, "changed": true, "cost": true, "item": true, "left": true, "node": true, "idle": true, "at": true, "accept": true, "action": true, "grep": true, "option": true, "reason": true, "with-children": true, "tokens": true, "model": true, "note": true,
+	"since": true, "since-file": true, "follow": true, "exec": true, "poll": true, "kit": true, "job": true, "claim": true, "headless": true, "release": true, "full": true, "force": true, "older-than": true, "except": true, "prompt": true, "days": true, "html": true, "md": true, "out": true, "explain": true, "plugins": true, "ticket": true, "format": true, "width": true, "message": true, "on": true, "claude-session": true, "answerer": true, "to": true, "id": true, "resets": true, "changed": true, "cost": true, "item": true, "left": true, "node": true, "idle": true, "at": true, "accept": true, "action": true, "grep": true, "option": true, "reason": true, "with-children": true, "tokens": true, "model": true, "note": true, "event": true,
 }
 
 // exitError carries a specific exit code. quiet means the details were already printed
@@ -642,14 +642,16 @@ mw runs no git command itself.`,
 		"fanfare": `mw fanfare [-j]
 mw fanfare on | off
 mw fanfare set enabled=true milestone_seconds=15 finale_seconds=60 volume=1 task_beep=true dir=~/fanfare-finale-songs
-mw fanfare test [task|milestone|finale]
+mw fanfare test [task|milestone|EVENT]
+mw fanfare play EVENT
 mw fanfare fetch
 mw fanfare list [-j]
 mw fanfare sets [-j]
 mw fanfare sets add NAME PAIR...
 mw fanfare sets drop NAME [PAIR...]
-mw fanfare use NAME|all
+mw fanfare use NAME|all [--event EVENT[,EVENT...]]
 mw fanfare stop
+Events: needs-you, done (alias milestone), finale, failed, released, online. They apply to every set: a pair folder may hold a file per event (needs-you.<ext>, failed.<ext>, ...); done is the fanfare slot, finale the finale slot, and an event without its own file plays the fanfare slot. "play EVENT" fires one (explicit: ignores fanfare.enabled; events within 10 s coalesce into one sound, ranked needs-you > failed > released > finale > done > online; quiet hours and the low event volume apply). "use NAME --event E,..." sets the set for those events only (per user, keys fanfare.use.EVENT), so a movie finale can stay while questions use another set; plain "use" is unchanged. User keys: fanfare.event_volume (default 0.3), fanfare.quiet (HH:MM-HH:MM). "mw fanfare list" shows the events each pair covers. The bring-your-own pair "im" (Instant messenger) holds one file per event from sounds you own; mw never downloads it.
 Play a short clip when a wave closes and a longer finale when a tenant is finished (items exist, none inbox/ready/doing/blocked, no open wave; once per transition).
 Sound only: no banner, dialog or notification. Playback is a detached player (afplay, ffplay, mpv, paplay, Windows .wav) and never fails a board command; Ctrl-C does not stop a finale, "mw fanfare stop" does. A milestone or finale needs 2 or more items; a lone task gets the task beep (at most one per second). One clip at a time: a new milestone or finale stops the one playing. "fetch" downloads public-domain, CC0 and CC-BY pairs; the
 bring-your-own pair folders stay empty until you add fanfare.<ext> and finale.<ext>. Example: mw fanfare set enabled=true`,

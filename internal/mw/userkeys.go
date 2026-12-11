@@ -28,6 +28,14 @@ var userGroups = []struct{ ID, Label string }{
 var userKeys = []userKey{
 	{Name: "fanfare.enabled", Group: "fanfare", Kind: "bool", Default: "false", Help: "Play fanfares on wave close; overrides the board's fanfare.enabled when set."},
 	{Name: "fanfare.use", Group: "fanfare", Kind: "text", Default: "all", Help: "The fanfare set to play: a set name or all."},
+	{Name: "fanfare.use.needs-you", Group: "fanfare", Kind: "set", Default: "", Help: "Set for the needs-you event (a question for you); empty follows fanfare.use."},
+	{Name: "fanfare.use.done", Group: "fanfare", Kind: "set", Default: "", Help: "Set for the done event (milestone is an alias); empty follows fanfare.use."},
+	{Name: "fanfare.use.finale", Group: "fanfare", Kind: "set", Default: "", Help: "Set for the finale event; empty follows fanfare.use."},
+	{Name: "fanfare.use.failed", Group: "fanfare", Kind: "set", Default: "", Help: "Set for the failed event; empty follows fanfare.use."},
+	{Name: "fanfare.use.released", Group: "fanfare", Kind: "set", Default: "", Help: "Set for the released event; empty follows fanfare.use."},
+	{Name: "fanfare.use.online", Group: "fanfare", Kind: "set", Default: "", Help: "Set for the online event; empty follows fanfare.use."},
+	{Name: "fanfare.event_volume", Group: "fanfare", Kind: "volume", Default: "0.3", Help: "Volume (0 to 4, 1 = full) of mw fanfare play and of the events of a per-event set."},
+	{Name: "fanfare.quiet", Group: "fanfare", Kind: "quiet", Default: "", Help: "Quiet hours HH:MM-HH:MM, for example 22:00-08:00: nothing plays then; empty = never quiet."},
 	{Name: "status.show", Group: "status", Kind: "bool", Default: "true", Help: "Show the mw line in the chat status bar."},
 	{Name: "discover.home", Group: "discover", Kind: "bool", Default: "true", Help: "Also look for boards under your home folder."},
 	{Name: "discover.depth", Group: "discover", Kind: "int", lo: 1, hi: 6, Default: "4", Help: "How many folder levels deep to look for boards."},
@@ -82,8 +90,12 @@ func (k *userKey) allowed() string {
 		return fmt.Sprintf("a whole number, %d..%d", k.lo, k.hi)
 	case "list":
 		return "a comma list of " + strings.Join(k.Choices, ", ") + ", all, or none"
-	case "text":
+	case "text", "set":
 		return "a set name or all"
+	case "volume":
+		return "a number above 0 up to 4"
+	case "quiet":
+		return "HH:MM-HH:MM, for example 22:00-08:00"
 	case "name":
 		return "at most 64 lowercase letters, numbers and single dashes"
 	}
@@ -117,6 +129,22 @@ func (k *userKey) normalize(val string) (string, error) {
 			return bad()
 		}
 		return strconv.Itoa(n), nil
+	case "set":
+		if v != "all" && !setNameRe.MatchString(v) {
+			return bad()
+		}
+		return v, nil
+	case "volume":
+		f, err := strconv.ParseFloat(v, 64)
+		if err != nil || !(f > 0) || f > 4 {
+			return bad()
+		}
+		return strconv.FormatFloat(f, 'g', -1, 64), nil
+	case "quiet":
+		if _, _, err := parseQuiet(v); err != nil {
+			return bad()
+		}
+		return v, nil
 	case "name":
 		if !validID(v) || v == "any" {
 			return bad()

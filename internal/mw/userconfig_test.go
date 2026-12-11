@@ -248,7 +248,7 @@ func configureScript(t *testing.T, script string, fn func()) string {
 func TestConfigureInteractiveSaves(t *testing.T) {
 	p := userCfgPath(t)
 	// 6 prompts: fanfare(2) status(1) discover(2) wip(1); fanfare.enabled 1) true, status.show 2) false, depth 6, wip.session kept
-	script := "1\n\n" + // fanfare
+	script := "1\n\n" + strings.Repeat("\n", 8) + // fanfare (enabled, use, six per-event sets, volume, quiet)
 		"2\n" + // status
 		"\n6\n" + // discover
 		"\n" + // wip.session (TSK-082): Enter keeps

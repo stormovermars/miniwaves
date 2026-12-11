@@ -109,6 +109,7 @@ var byoSlots = []struct{ Name, Label, Fanfare, Finale string }{
 	{"top-gun", "Top Gun", "Top Gun Anthem (intro)", "Top Gun Anthem (full)"},
 	{"chariots-of-fire", "Chariots of Fire", "Titles (intro)", "Titles (full)"},
 	{"the-good-the-bad-and-the-ugly", "The Good, the Bad and the Ugly", "Main Title (intro)", "The Ecstasy of Gold"},
+	{"im", "Instant messenger", "done.<ext> (a short alert)", "finale.<ext>"},
 }
 
 func byoReadme(label, fanfare, finale string) string {
@@ -127,6 +128,8 @@ type pairInfo struct {
 	Fanfare string `json:"fanfare,omitempty" toon:"fanfare,omitempty"`
 	Finale  string `json:"finale,omitempty" toon:"finale,omitempty"`
 	License string `json:"license,omitempty" toon:"license,omitempty"`
+	Events  string `json:"events,omitempty" toon:"events,omitempty"` // the events the folder covers (fanfare_events.go)
+	dir     string // the pair folder
 }
 
 type manifestTrack struct {
@@ -216,7 +219,8 @@ func scanPairs(dir string) []pairInfo {
 			continue
 		}
 		f := filepath.Join(dir, e.Name())
-		p := pairInfo{Name: e.Name(), Fanfare: findTrack(f, "fanfare"), Finale: findTrack(f, "finale"), License: licenseOf(f)}
+		p := pairInfo{Name: e.Name(), Fanfare: fanfareSlot(f), Finale: findTrack(f, "finale"), License: licenseOf(f), dir: f}
+		p.Events = pairCoverage(p)
 		if mp := m.pair(e.Name()); mp != nil {
 			p.Label = mp.Label
 		}
@@ -636,7 +640,7 @@ func resetFinale(w *Workspace) {
 func playPendingFanfare(path string, w *Workspace) {
 	ev := fanfarePending
 	fanfarePending = nil
-	if ev == nil || !soundAllowed(path) {
+	if ev == nil || !soundAllowed(path) || quietNow(time.Now()) {
 		return
 	}
 	if err := playClip(w, ev.kind); err != nil {
@@ -695,6 +699,14 @@ func playClip(w *Workspace, kind string) error {
 		return nil
 	}
 	c := fanfareEffective(w)
+	if len(userEventUse()) > 0 { // opted in to per-event sets: the done and finale events follow them, coalesced, at event volume
+		ev := "done"
+		if kind == "finale" {
+			ev = "finale"
+		}
+		_, err := fireEvent(w, ev, eventFire{})
+		return err
+	}
 	p, err := pickPairOrBuiltin(c, expandHome(c.Dir), rand.Intn)
 	if err != nil {
 		return err
@@ -901,7 +913,7 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := allowOptions(o, "json"); err != nil {
+	if err := allowOptions(o, "json", "event"); err != nil {
 		return err
 	}
 	sub := ""
@@ -919,7 +931,7 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 	switch sub {
 	case "":
 		if len(pos) != 0 {
-			return errors.New("usage: mw fanfare [on | off | set K=V... | sets | use NAME|all | test [task|milestone|finale] | fetch | list | stop]")
+			return errors.New("usage: mw fanfare [on | off | set K=V... | sets | use NAME|all [--event E,...] | play EVENT | test [task|milestone|EVENT] | fetch | list | stop]")
 		}
 		pairs := scanPairs(dir)
 		ready, unplayable, incomplete, empty := 0, 0, 0, 0
@@ -972,7 +984,9 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 	case "sets":
 		return fanfareSetsCommand(path, w, o, pos, dir)
 	case "use":
-		return fanfareUseCommand(path, w, pos)
+		return fanfareUseCommand(path, w, pos, o["event"])
+	case "play":
+		return fanfarePlayCommand(path, w, pos)
 	case "list":
 		return printData(append([]pairInfo{}, scanPairs(dir)...), o)
 	case "set":
@@ -1041,11 +1055,19 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 			return nil
 		}
 		kind := "milestone"
-		if len(pos) > 1 || len(pos) == 1 && pos[0] != "milestone" && pos[0] != "finale" && pos[0] != "task" {
-			return errors.New("usage: mw fanfare test [task|milestone|finale]")
+		if len(pos) > 1 || len(pos) == 1 && pos[0] != "task" && !isFanfareEvent(pos[0]) {
+			return errors.New("usage: mw fanfare test [task|milestone|" + strings.Join(fanfareEventNames, "|") + "]")
 		}
 		if len(pos) == 1 {
 			kind = pos[0]
+		}
+		if ev, _ := canonEvent(kind); kind != "task" && (len(userEventUse()) > 0 || ev != "done" && ev != "finale") {
+			r, err := fireEvent(w, ev, eventFire{test: true})
+			if err != nil {
+				return err
+			}
+			fmt.Println(r)
+			return nil
 		}
 		if kind == "task" {
 			if !beepTask(false) {
@@ -1087,7 +1109,7 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 		}
 		return nil
 	}
-	return fmt.Errorf("unknown fanfare command %q (set, sets, use, test, fetch, list, stop)", sub)
+	return fmt.Errorf("unknown fanfare command %q (set, sets, use, play, test, fetch, list, stop)", sub)
 }
 
 func licenseLine(l string) string {

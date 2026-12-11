@@ -316,7 +316,7 @@ func TestFanfareFetch(t *testing.T) {
 			empty++
 		}
 	}
-	if ready != 1 || empty != 7 { // good is ready; "bad" and the six bring-your-own slots are empty
+	if ready != 1 || empty != 8 { // good is ready; "bad" and the seven bring-your-own slots are empty
 		t.Fatalf("ready %d empty %d", ready, empty)
 	}
 }

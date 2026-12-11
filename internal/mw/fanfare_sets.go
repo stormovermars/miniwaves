@@ -26,7 +26,11 @@ func activeSet(c FanfareConfig) string {
 func pickPairFor(c FanfareConfig, dir string, pick func(int) int) (*pairInfo, error) {
 	if use := activeSet(c); use != "all" {
 		in := map[string]bool{}
-		for _, n := range c.Sets[use] {
+		names, defined := c.Sets[use]
+		if !defined {
+			names = []string{use} // a pair folder named like the set is a one-pair set (the bring-your-own "im")
+		}
+		for _, n := range names {
 			in[n] = true
 		}
 		var ready []pairInfo
@@ -131,7 +135,7 @@ func fanfareSetsCommand(path string, w *Workspace, o map[string]string, pos []st
 			for _, p := range setPairStates(c.Sets[n], pairs) {
 				ps = append(ps, p.Name+" ("+p.State+")")
 			}
-			fmt.Printf("%s %s: %s\n", mark, n, strings.Join(ps, ", "))
+			fmt.Printf("%s %s: %s%s\n", mark, n, strings.Join(ps, ", "), setEventsNote(c.Sets[n], pairs))
 		}
 		return nil
 	}
@@ -227,9 +231,12 @@ func fanfareSetsCommand(path string, w *Workspace, o map[string]string, pos []st
 	return errors.New("usage: mw fanfare sets [-j] | sets add NAME PAIR... | sets drop NAME [PAIR...]")
 }
 
-func fanfareUseCommand(path string, w *Workspace, pos []string) error {
+func fanfareUseCommand(path string, w *Workspace, pos []string, events string) error {
 	if len(pos) != 1 {
-		return errors.New("usage: mw fanfare use NAME|all")
+		return errors.New("usage: mw fanfare use NAME|all [--event E,...]")
+	}
+	if events != "" {
+		return fanfareUseEvents(w, pos[0], events)
 	}
 	if w.Fanfare == nil {
 		w.Fanfare = &FanfareConfig{}
