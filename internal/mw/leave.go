@@ -486,6 +486,7 @@ func leaveAfterChange(path string, w *Workspace) {
 	}
 	key := leaveBoardKey(path)
 	rows, toks := leaveCount(all.Tenants)
+	unlock := leaveLock()
 	st := readLeaveState()
 	fire, armed := leaveStep(!st.Fired[key], leaveCondition(rows, toks, s.MinRows, s.MinToks))
 	if armed != !st.Fired[key] {
@@ -496,22 +497,39 @@ func leaveAfterChange(path string, w *Workspace) {
 		}
 		writeLeaveState(st)
 	}
-	if fire {
+	unlock()
+	if fire && !quietNow(time.Now()) { // fanfare.quiet silences the cue too
 		leaveCue(s, s.Mode, rand.Intn)
 	}
+}
+
+// leaveLock serializes read-modify-write of the leave state across mw processes; without a lock it runs anyway.
+func leaveLock() func() {
+	p := leaveStatePath()
+	if p == "" {
+		return func() {}
+	}
+	if unlock, err := lockFile(p+".lock", time.Now().Add(2*time.Second)); err == nil {
+		return unlock
+	}
+	return func() {}
 }
 
 // leaveNow is "mw leave now": an agent (a coordinator) cues the user on demand. It honours leave.mode=off and
 // the cooldown leave.now_cooldown (a call inside it is silent), and logs time, reason and outcome to the leave state.
 func leaveNow(reason string, now time.Time, rnd func(int) int, out io.Writer) {
 	s := userLeaveSettings()
+	unlock := leaveLock()
 	st := readLeaveState()
 	outcome := "cue"
 	switch {
 	case s.Mode == "off":
 		outcome = "off"
+	case quietNow(now):
+		outcome = "quiet"
 	case s.NowCooldown > 0 && st.LastNow != "":
-		if last, err := time.Parse(time.RFC3339, st.LastNow); err == nil && now.Sub(last) >= 0 && now.Sub(last) < time.Duration(s.NowCooldown)*time.Minute {
+		// a timestamp in the future (the clock stepped back) counts as inside the cooldown
+		if last, err := time.Parse(time.RFC3339, st.LastNow); err == nil && now.Sub(last) < time.Duration(s.NowCooldown)*time.Minute {
 			outcome = "cooldown"
 		}
 	}
@@ -523,7 +541,10 @@ func leaveNow(reason string, now time.Time, rnd func(int) int, out io.Writer) {
 		st.NowLog = st.NowLog[len(st.NowLog)-leaveNowKeep:]
 	}
 	writeLeaveState(st)
+	unlock() // the lock also serializes concurrent calls: the second one sees LastNow and stays silent
 	switch outcome {
+	case "quiet":
+		fmt.Fprintln(out, "leave now: quiet hours (fanfare.quiet), no cue")
 	case "off":
 		fmt.Fprintln(out, "leave now: leave.mode is off, no cue")
 	case "cooldown":

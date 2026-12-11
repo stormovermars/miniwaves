@@ -405,3 +405,28 @@ func TestMwSkillHasLeaveNowRule(t *testing.T) {
 		}
 	}
 }
+
+func TestLeaveNowClockBackAndQuiet(t *testing.T) {
+	calls, _ := leaveEnv(t)
+	t.Setenv("MW_USER_CONFIG", filepath.Join(t.TempDir(), "mw-user.json"))
+	putMedia(t, "man.m4a")
+	runAll(t, []string{"user", "set", "leave.mode=audio", "leave.pick=man"})
+	t0 := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	rnd := func(int) int { return 0 }
+	var out bytes.Buffer
+	leaveNow("a", t0, rnd, &out)
+	// the clock stepped back: the stored time is in the future, so the call is inside the cooldown
+	out.Reset()
+	leaveNow("b", t0.Add(-2*time.Hour), rnd, &out)
+	if len(*calls) != 1 || !strings.Contains(out.String(), "cooldown") {
+		t.Fatalf("clock back: %v %s", *calls, out.String())
+	}
+	// quiet hours silence the cue and are logged
+	runAll(t, []string{"user", "set", "fanfare.quiet=00:00-23:59", "leave.now_cooldown=0"})
+	out.Reset()
+	leaveNow("c", t0.Add(3*time.Hour), rnd, &out) // 15:00 UTC, inside 00:00-23:59
+	log := readLeaveState().NowLog
+	if len(*calls) != 1 || !strings.Contains(out.String(), "quiet") || log[len(log)-1].Outcome != "quiet" {
+		t.Fatalf("quiet: %v %s %+v", *calls, out.String(), log)
+	}
+}
