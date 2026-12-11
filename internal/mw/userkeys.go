@@ -47,6 +47,7 @@ var userKeys = []userKey{
 	{Name: "leave.pick", Group: "leave", Kind: "enum", Choices: []string{"random", "man", "woman", "child"}, Default: "random", Help: "Which imported goodbye video or soundtrack to use."},
 	{Name: "leave.min_rows", Group: "leave", Kind: "count", hi: 1000, Default: "6", Help: "Ready rows with an acceptance and an estimate that trigger the cue (0 disables this half)."},
 	{Name: "leave.min_tokens", Group: "leave", Kind: "count", hi: 1000000000, Default: "1000000", Help: "Summed estimate in tokens of those rows that triggers the cue (0 disables this half)."},
+	{Name: "leave.now_cooldown", Group: "leave", Kind: "count", hi: 1440, Default: "30", Help: "Minutes after a cue given by mw leave now during which another mw leave now stays silent (0 = no cooldown)."},
 	{Name: "leave.lock", Group: "leave", Kind: "enum", Choices: []string{"off", "on"}, Default: "off", Help: "With mode=cover: lock the Mac screen when the cover is dismissed."},
 }
 

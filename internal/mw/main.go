@@ -703,9 +703,12 @@ Open to humans and sessions: with -s (or MW_SESSION) the event is recorded by th
 note as "(for NAME)"; else by --by NAME (required when stdin is not a terminal), else the login name. Record a decision as a "decide" event on item ID (-p), else on the tenant's "Decisions" chore, which is created
 (already done, so it holds nothing open) on first use. -b WHY is kept in the note as "(why: WHY)". Any board, no gate.`,
 		"leave": `mw leave [status]
+mw leave now [--reason TEXT]
 mw leave test [audio|video|text|cover]
 mw leave set mode=audio pick=random min_rows=6 min_tokens=1000000 lock=off
 mw leave import DIR [--as man=FILE woman=FILE child=FILE]
+
+"now" is the cue on demand, for a coordinator (never a worker, never while a question to the user is pending): it plays the cue with the leave.* settings, does nothing when leave.mode=off, stays silent for leave.now_cooldown minutes (default 30) after a cue it gave, and logs time, reason and outcome to leave-state.json.
 
 The leave-alone cue: when the workspace holds enough ready rows that have an acceptance and a cost estimate (rows >= min_rows, or their summed estimate >= min_tokens; 0 disables a half), mw cues the user once to leave the coding assistant alone and do something else. Armed per workspace; it re-arms when the condition is false again. On by default (mode audio), independent of fanfare; turn it off with mw leave set mode=off. Never for a board under the temp dir. Settings are the per-user keys leave.mode (off|audio|video|text|cover), leave.pick (random|man|woman|child), leave.min_rows (6), leave.min_tokens (1000000), leave.lock (off|on, cover only); mw leave set is short for mw user set leave.KEY=V. "import" copies three goodbye videos and extracts their soundtracks (afconvert or ffmpeg). text and cover open mwkanban://leave?mode=..&text=..&media=..&lock=0|1 (the kanban app); if that fails the line goes to stderr and is spoken with say; missing media is spoken too. Playback is detached and never fails a board command.`,
 		"user": `mw user show [-j]

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func leaveItem(id, status, acc string, cost int) Item {
@@ -323,5 +324,84 @@ func TestLeaveImport(t *testing.T) {
 	}
 	if v, _ := leaveMedia("woman"); v == "" {
 		t.Fatal("video not copied")
+	}
+}
+
+func TestLeaveNow(t *testing.T) {
+	calls, _ := leaveEnv(t)
+	t.Setenv("MW_USER_CONFIG", filepath.Join(t.TempDir(), "mw-user.json"))
+	putMedia(t, "man.m4a")
+	runAll(t, []string{"user", "set", "leave.mode=audio", "leave.pick=man"})
+	t0 := time.Date(2026, 12, 11, 12, 0, 0, 0, time.UTC)
+	rnd := func(int) int { return 0 }
+	var out bytes.Buffer
+	leaveNow("status questions", t0, rnd, &out)
+	if len(*calls) != 1 || !strings.HasPrefix((*calls)[0], "audio:") {
+		t.Fatalf("first call must cue once: %v %s", *calls, out.String())
+	}
+	// inside the default 30 minute cooldown: silent
+	out.Reset()
+	leaveNow("again", t0.Add(29*time.Minute), rnd, &out)
+	if len(*calls) != 1 || !strings.Contains(out.String(), "cooldown") {
+		t.Fatalf("cooldown: %v %s", *calls, out.String())
+	}
+	// after it: cues again
+	leaveNow("later", t0.Add(30*time.Minute), rnd, &out)
+	if len(*calls) != 2 {
+		t.Fatalf("after cooldown: %v", *calls)
+	}
+	// reason, time and outcome are logged to the leave state
+	st := readLeaveState()
+	if len(st.NowLog) != 3 || st.NowLog[0].Reason != "status questions" || st.NowLog[0].Outcome != "cue" || st.NowLog[1].Outcome != "cooldown" || st.NowLog[0].At != t0.Format(time.RFC3339) {
+		t.Fatalf("%+v", st.NowLog)
+	}
+	// cooldown 0: every call cues
+	runAll(t, []string{"user", "set", "leave.now_cooldown=0"})
+	leaveNow("a", t0.Add(31*time.Minute), rnd, &out)
+	leaveNow("b", t0.Add(31*time.Minute), rnd, &out)
+	if len(*calls) != 4 {
+		t.Fatalf("no cooldown: %v", *calls)
+	}
+	// mode off: nothing plays, the call is logged
+	runAll(t, []string{"user", "set", "leave.mode=off"})
+	out.Reset()
+	leaveNow("c", t0.Add(2*time.Hour), rnd, &out)
+	if len(*calls) != 4 || !strings.Contains(out.String(), "off") || readLeaveState().NowLog[len(readLeaveState().NowLog)-1].Outcome != "off" {
+		t.Fatalf("mode off: %v %s", *calls, out.String())
+	}
+}
+
+func TestLeaveNowCommandAndKey(t *testing.T) {
+	leaveEnv(t)
+	t.Setenv("MW_USER_CONFIG", filepath.Join(t.TempDir(), "mw-user.json"))
+	runAll(t, []string{"user", "set", "leave.mode=text"})
+	captureOutput(t, func() { runAll(t, []string{"leave", "now", "--reason", "x"}) })
+	wantErr(t, "usage", "leave", "now", "--bogus")
+	wantErr(t, "not valid", "user", "set", "leave.now_cooldown=-1")
+	if got := userValue2(t, "leave.now_cooldown"); got != "30" {
+		t.Fatalf("default %q", got)
+	}
+	if st := readLeaveState(); len(st.NowLog) != 1 || st.NowLog[0].Reason != "x" {
+		t.Fatalf("%+v", st.NowLog)
+	}
+}
+
+func userValue2(t *testing.T, key string) string {
+	t.Helper()
+	c, _, _, _ := readUserConfig()
+	v, _ := userValue(c, userKeyByName(key))
+	return v
+}
+
+func TestMwSkillHasLeaveNowRule(t *testing.T) {
+	b, err := os.ReadFile("../../plugins/mw/skills/mw/SKILL.md")
+	if err != nil {
+		t.Skip("no source tree")
+	}
+	s := string(b)
+	for _, want := range []string{"mw leave now", "Coordinators only", "never while a question", "leave.now_cooldown"} {
+		if !strings.Contains(strings.ToLower(s), strings.ToLower(want)) {
+			t.Errorf("skill lacks %q", want)
+		}
 	}
 }

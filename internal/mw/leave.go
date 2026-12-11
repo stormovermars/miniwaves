@@ -14,6 +14,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Leave-alone cue (STR-028): when the board holds enough ready, planned work, mw tells the user once to
@@ -86,6 +87,7 @@ type leaveSettings struct {
 	Mode, Pick       string
 	MinRows, MinToks int
 	Lock             bool
+	NowCooldown      int // minutes; mw leave now stays silent that long after a cue it gave
 }
 
 func leaveSettingsOf(c UserConfig) leaveSettings {
@@ -94,7 +96,7 @@ func leaveSettingsOf(c UserConfig) leaveSettings {
 		return v
 	}
 	num := func(n string) int { v, _ := strconv.Atoi(get(n)); return v }
-	return leaveSettings{Mode: get("leave.mode"), Pick: get("leave.pick"), MinRows: num("leave.min_rows"), MinToks: num("leave.min_tokens"), Lock: get("leave.lock") == "on"}
+	return leaveSettings{Mode: get("leave.mode"), Pick: get("leave.pick"), MinRows: num("leave.min_rows"), MinToks: num("leave.min_tokens"), Lock: get("leave.lock") == "on", NowCooldown: num("leave.now_cooldown")}
 }
 
 func userLeaveSettings() leaveSettings {
@@ -123,8 +125,19 @@ var leaveStatePath = func() string {
 // leaveState: per workspace (absolute board path), true = disarmed (the cue fired and the condition has
 // not dropped since). A missing or corrupt file reads as everything armed.
 type leaveState struct {
-	Fired map[string]bool `json:"fired"`
+	Fired   map[string]bool `json:"fired"`
+	LastNow string          `json:"last_now,omitempty"` // RFC 3339 time of the last cue given by mw leave now (the cooldown clock)
+	NowLog  []leaveNowEntry `json:"now_log,omitempty"`  // the last leaveNowKeep calls of mw leave now
 }
+
+// leaveNowEntry is one call of mw leave now: when, why, and what came of it (cue, off or cooldown).
+type leaveNowEntry struct {
+	At      string `json:"at"`
+	Reason  string `json:"reason,omitempty"`
+	Outcome string `json:"outcome"`
+}
+
+const leaveNowKeep = 20
 
 func readLeaveState() leaveState {
 	var s leaveState
@@ -488,9 +501,41 @@ func leaveAfterChange(path string, w *Workspace) {
 	}
 }
 
+// leaveNow is "mw leave now": an agent (a coordinator) cues the user on demand. It honours leave.mode=off and
+// the cooldown leave.now_cooldown (a call inside it is silent), and logs time, reason and outcome to the leave state.
+func leaveNow(reason string, now time.Time, rnd func(int) int, out io.Writer) {
+	s := userLeaveSettings()
+	st := readLeaveState()
+	outcome := "cue"
+	switch {
+	case s.Mode == "off":
+		outcome = "off"
+	case s.NowCooldown > 0 && st.LastNow != "":
+		if last, err := time.Parse(time.RFC3339, st.LastNow); err == nil && now.Sub(last) >= 0 && now.Sub(last) < time.Duration(s.NowCooldown)*time.Minute {
+			outcome = "cooldown"
+		}
+	}
+	if outcome == "cue" {
+		st.LastNow = now.Format(time.RFC3339)
+	}
+	st.NowLog = append(st.NowLog, leaveNowEntry{At: now.Format(time.RFC3339), Reason: reason, Outcome: outcome})
+	if len(st.NowLog) > leaveNowKeep {
+		st.NowLog = st.NowLog[len(st.NowLog)-leaveNowKeep:]
+	}
+	writeLeaveState(st)
+	switch outcome {
+	case "off":
+		fmt.Fprintln(out, "leave now: leave.mode is off, no cue")
+	case "cooldown":
+		fmt.Fprintf(out, "leave now: silent, inside the %d-minute cooldown (leave.now_cooldown)\n", s.NowCooldown)
+	default:
+		fmt.Fprintln(out, "leave cue:", leaveCue(s, s.Mode, rnd))
+	}
+}
+
 // ---- command ----
 
-const leaveUsage = "usage: mw leave [status] | mw leave test [audio|video|text|cover] | mw leave set mode=audio pick=random min_rows=6 min_tokens=1000000 lock=off | mw leave import DIR [--as man=FILE woman=FILE child=FILE]"
+const leaveUsage = "usage: mw leave [status] | mw leave now [--reason TEXT] | mw leave test [audio|video|text|cover] | mw leave set mode=audio pick=random min_rows=6 min_tokens=1000000 lock=off | mw leave import DIR [--as man=FILE woman=FILE child=FILE]"
 
 func leaveCommand(args []string) error {
 	sub := "status"
@@ -503,6 +548,18 @@ func leaveCommand(args []string) error {
 			return errors.New(leaveUsage)
 		}
 		return leaveStatus(os.Stdout)
+	case "now":
+		reason := ""
+		if len(args) == 2 && args[0] == "--reason" {
+			reason = strings.TrimSpace(args[1])
+		} else if len(args) != 0 {
+			return errors.New(leaveUsage)
+		}
+		if len(reason) > 200 || !noControl(reason) {
+			return errors.New("leave now: --reason is at most 200 characters, no control characters")
+		}
+		leaveNow(reason, time.Now(), rand.Intn, os.Stdout)
+		return nil
 	case "test":
 		s := userLeaveSettings()
 		mode := s.Mode
@@ -576,7 +633,11 @@ func leaveStatus(out io.Writer) error {
 		return err
 	}
 	s := leaveSettingsOf(c)
-	fmt.Fprintf(out, "mode: %s\npick: %s\nmin_rows: %d\nmin_tokens: %d\nlock: %v\n", s.Mode, s.Pick, s.MinRows, s.MinToks, s.Lock)
+	fmt.Fprintf(out, "mode: %s\npick: %s\nmin_rows: %d\nmin_tokens: %d\nlock: %v\nnow_cooldown: %d min\n", s.Mode, s.Pick, s.MinRows, s.MinToks, s.Lock, s.NowCooldown)
+	if st := readLeaveState(); len(st.NowLog) > 0 {
+		l := st.NowLog[len(st.NowLog)-1]
+		fmt.Fprintf(out, "last now: %s %s %s\n", l.At, l.Outcome, l.Reason)
+	}
 	for _, n := range leaveNames {
 		v, a := leaveMedia(n)
 		fmt.Fprintf(out, "media %s: video %s, audio %s\n", n, map[bool]string{true: "yes", false: "no"}[v != ""], map[bool]string{true: "yes", false: "no"}[a != ""])

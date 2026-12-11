@@ -28,6 +28,11 @@ A tiny board for coding work. Items: prompt (request), story (outcome), task/spi
 ## Fanfare events
 - `mw fanfare play EVENT` (needs-you, done, finale, failed, released, online) is for coordinators only: a worker never plays sounds on its own initiative. Fire `needs-you` only when a question to the user is open. Several events within 10 seconds play one sound; do not repeat or retry a call that printed `coalesced`, `quiet hours` or `fanfare is off`.
 
+## Leave cue on demand
+- `mw leave now --reason "why"` cues the user to leave the assistant alone (sound or text, per their `leave.*` settings). Coordinators only: a worker never fires it.
+- Fire it only when (a) every running job has what it needs, so no question to the user is pending, and (b) the user sent at least two messages in about ten minutes that were status or progress questions, not decisions the work waits on.
+- Never while a question to the user is open. A second call inside `leave.now_cooldown` (30 min) is silent, and `leave.mode=off` means no cue; do not retry or work around either.
+
 ## Machine load
 Heavy work shares one machine with every other session. The rules apply to any machine; names and paths are examples.
 1. Never cap background workers inside a session; use load control.
