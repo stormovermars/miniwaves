@@ -101,12 +101,35 @@ func TestUpdateReplacesBinary(t *testing.T) {
 	}
 }
 
-func TestUpdateCurrentExitsTwo(t *testing.T) {
+func TestUpdateExitCodes(t *testing.T) {
+	// up to date: exit 0, plain words, with and without --check
 	fakeRelease(t, "v"+version, []byte("x"), false)
 	fakeExe(t)
+	for _, args := range [][]string{{"update"}, {"update", "--check"}, {"update", "--check", "--exit-code"}} {
+		if s := out(t, args...); !strings.Contains(s, "already up to date") {
+			t.Fatalf("%v: %q", args, s)
+		}
+	}
+	// update available: --check exits 0, --check --exit-code exits 10, update exits 0
+	fakeRelease(t, "v9.9.9", []byte("new"), false)
+	fakeExe(t)
+	if err := run([]string{"update", "--check"}); err != nil {
+		t.Fatalf("--check: %v", err)
+	}
 	var ee *exitError
-	if err := run([]string{"update"}); !errors.As(err, &ee) || ee.code != 2 {
-		t.Fatalf("want exit 2, got %v", err)
+	if err := run([]string{"update", "--check", "--exit-code"}); !errors.As(err, &ee) || ee.code != updateAvailableExit {
+		t.Fatalf("--exit-code: %v", err)
+	}
+	if err := run([]string{"update"}); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	// real error: the release API fails
+	releaseAPI = "http://127.0.0.1:1/latest"
+	if code := mainExit([]string{"update", "--check"}, io.Discard); code != 1 {
+		t.Fatalf("error exit %d", code)
+	}
+	if err := run([]string{"update", "--exit-code"}); err == nil {
+		t.Fatal("--exit-code without --check accepted")
 	}
 }
 

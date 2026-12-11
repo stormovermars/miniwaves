@@ -1,6 +1,7 @@
 package mw
 
 import (
+	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -35,6 +36,11 @@ var validOptions = map[string]bool{
 	"na": true, "wave": true, "by": true, "no-evidence": true, "evidence-gap": true, "workspace": true, "na-rest": true, "dry-run": true,
 	"since": true, "since-file": true, "follow": true, "exec": true, "poll": true, "kit": true, "job": true, "claim": true, "headless": true, "release": true, "full": true, "force": true, "older-than": true, "except": true, "prompt": true, "days": true, "html": true, "md": true, "out": true, "explain": true, "plugins": true, "ticket": true, "format": true, "width": true, "message": true, "on": true, "claude-session": true, "answerer": true, "to": true, "id": true, "resets": true, "changed": true, "cost": true, "item": true, "left": true, "node": true, "idle": true, "at": true, "accept": true, "action": true, "grep": true, "option": true, "reason": true, "with-children": true, "tokens": true, "model": true, "note": true, "event": true,
 }
+
+// agentsHelp is `mw help agents`; the mw skill embeds the same text (TestHelpAgentsMatchesSkill).
+//
+//go:embed agents.md
+var agentsHelp string
 
 // exitError carries a specific exit code. quiet means the details were already printed
 // (for -j output on stdout); the one-line reason still goes to stderr.
@@ -754,11 +760,14 @@ judgeable item judged; a story whose children are all done becomes done and judg
 Human only. Counts an attempt, notes the reason and clears judgement. A story goes back to ready with a
 ready task "Fix: REASON"; a child goes to ready and reopens its done story. Refused in a closed wave.
 --evidence-gap latches the evidence gate.`,
-		"update": `mw update [--check] [--plugins]
+		"update": `mw update [--check [--exit-code]] [--plugins] [--notes [FROM..TO]]
 Replace this mw with the latest GitHub release for this OS/CPU (checksum verified; on Windows the old
 binary is kept as mw.exe.old), then install or update wr (wave rider) next to mw to its latest release
-(a failed wr download is one note line; the exit status is mw's own). --check only reports (exit 0 when
-either can be updated). Exit 2 when both are already current. After a real mw update it
+(a failed wr download is one note line; the exit status is mw's own). --check only reports. Exit 0 when
+already up to date or updated, 1 on a real error; --check --exit-code exits 10 when an update is available.
+--notes [FROM..TO] prints the release notes of a version range (both ends inclusive, e.g. 0.3.27..0.3.29;
+default: newer than this mw up to the latest) from the GitHub release bodies to stdout; it writes nothing.
+After a real mw update it
 also installs/updates the Claude Code plugins mw and mw-jobs and, once that worked, removes the retired
 tidewatch and mw-watch (best effort; MW_NO_PLUGINS=1 skips; claude honours CLAUDE_CONFIG_DIR).
 --plugins runs only that plugin step.`,
@@ -876,6 +885,10 @@ For Claude Code's SessionStart hook (startup, resume, clear, compact): reads the
 (doing) items: id, title, acceptance, last notes, every answer/decide since the claim and the gates. The session is
 MW_SESSION, else the one started with mw session start NAME --claude-session ID. Prints nothing (exit 0) with no
 board, no matching session or no claimed item, never fails, and cuts the text at 2000 characters.`,
+	}
+	if topic == "agents" {
+		fmt.Print(agentsHelp)
+		return nil
 	}
 	if topic != "" {
 		text, ok := help[topic]

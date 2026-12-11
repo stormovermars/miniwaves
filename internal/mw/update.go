@@ -18,6 +18,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -133,15 +134,41 @@ func newerVersion(a, b string) bool {
 	return false
 }
 
+// Exit codes of mw update: 0 = current or updated, 1 = real error, 2 = usage error,
+// updateAvailableExit = --check --exit-code found an update.
+const updateAvailableExit = 10
+
 func updateCommand(args []string) error {
-	check := len(args) == 1 && args[0] == "--check"
-	if len(args) == 1 && args[0] == "--plugins" {
+	var check, exitCode, plugins bool
+	notes, notesRange := false, ""
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "--check":
+			check = true
+		case a == "--exit-code":
+			exitCode = true
+		case a == "--plugins":
+			plugins = true
+		case a == "--notes":
+			notes = true
+			if i+1 < len(args) && !strings.HasPrefix(args[i+1], "-") {
+				i++
+				notesRange = args[i]
+			}
+		default:
+			return errors.New("usage: " + binName + " update [--check [--exit-code]] [--plugins] [--notes [FROM..TO]]")
+		}
+	}
+	if (exitCode && !check) || (plugins && (check || notes || exitCode)) || (notes && (check || exitCode)) {
+		return errors.New("usage: " + binName + " update [--check [--exit-code]] [--plugins] [--notes [FROM..TO]]")
+	}
+	if notes {
+		return updateNotes(os.Stdout, notesRange)
+	}
+	if plugins {
 		fanfareDefaults(os.Stdout)
 		installPlugins(os.Stdout)
 		return nil
-	}
-	if len(args) > 0 && !check {
-		return errors.New("usage: " + binName + " update [--check] [--plugins]")
 	}
 	exe, err := exePath()
 	if err != nil {
@@ -160,10 +187,81 @@ func updateCommand(args []string) error {
 	if err != nil {
 		return err
 	}
-	if !changed { // --check: 0 when something can be updated
-		return &exitError{code: 2, msg: "already current (" + version + "); nothing to update", quiet: true}
+	if !changed {
+		fmt.Printf("already up to date (%s)\n", version)
+	}
+	if check && changed && exitCode {
+		return &exitError{code: updateAvailableExit, msg: "update available", quiet: true}
 	}
 	return nil
+}
+
+var notesAPI = "https://api.github.com/repos/stormovermars/" + repoName + "/releases?per_page=100"
+
+type ghNote struct {
+	Tag  string `json:"tag_name"`
+	Body string `json:"body"`
+}
+
+// updateNotes prints the release notes of a version range to w (nothing is written to disk).
+// rng is "FROM..TO" (both inclusive), "V" for one version, or empty for the versions newer than the
+// installed one up to the latest.
+func updateNotes(w io.Writer, rng string) error {
+	lo, hi, defaulted := "", "", rng == ""
+	if !defaulted {
+		if i := strings.Index(rng, ".."); i >= 0 {
+			lo, hi = rng[:i], rng[i+2:]
+		} else {
+			lo, hi = rng, rng
+		}
+		lo, hi = strings.TrimPrefix(lo, "v"), strings.TrimPrefix(hi, "v")
+	}
+	b, err := httpGet(notesAPI)
+	if err != nil {
+		return fmt.Errorf("cannot read the release notes (%v); see %s", err, releasesURL)
+	}
+	var rels []ghNote
+	if err := json.Unmarshal(b, &rels); err != nil {
+		return fmt.Errorf("unexpected release data from %s", notesAPI)
+	}
+	for i := range rels {
+		rels[i].Tag = strings.TrimPrefix(rels[i].Tag, "v")
+	}
+	sort.SliceStable(rels, func(i, j int) bool { return newerVersion(rels[i].Tag, rels[j].Tag) })
+	n := 0
+	for _, r := range rels {
+		in := false
+		if defaulted {
+			in = newerVersion(version, r.Tag)
+		} else {
+			in = (lo == "" || !newerVersion(r.Tag, lo)) && (hi == "" || !newerVersion(hi, r.Tag))
+		}
+		if !in {
+			continue
+		}
+		n++
+		fmt.Fprintf(w, "## %s\n\n%s\n\n", r.Tag, strings.TrimSpace(stripFrontMatter(r.Body)))
+	}
+	if n == 0 {
+		if defaulted {
+			fmt.Fprintf(w, "no release notes newer than %s\n", version)
+			return nil
+		}
+		return fmt.Errorf("no release notes in the range %s", rng)
+	}
+	return nil
+}
+
+// stripFrontMatter drops a leading --- block (release bodies are the releases/*.md files).
+func stripFrontMatter(s string) string {
+	t := strings.ReplaceAll(s, "\r\n", "\n")
+	if !strings.HasPrefix(t, "---\n") {
+		return s
+	}
+	if i := strings.Index(t[4:], "\n---\n"); i >= 0 {
+		return t[4+i+5:]
+	}
+	return s
 }
 
 // updateSelf replaces exe with the latest mw release and reports whether it did
