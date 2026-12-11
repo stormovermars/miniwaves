@@ -1085,6 +1085,7 @@ func TestMain(m *testing.M) {
 			}
 		}
 	}
+	defaultLunchOverride = "off"
 	defaultHoursOverride = "always"             // tests must not depend on the day or the hour; hours tests reset it
 	beepStampPath = func() string { return "" } // no coalescing stamp unless a test sets one
 	// t.TempDir lives under %LOCALAPPDATA%\Temp on Windows, which discovery never scans; CI hides this

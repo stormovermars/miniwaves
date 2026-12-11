@@ -248,7 +248,7 @@ func configureScript(t *testing.T, script string, fn func()) string {
 func TestConfigureInteractiveSaves(t *testing.T) {
 	p := userCfgPath(t)
 	// 6 prompts: fanfare(2) status(1) discover(2) wip(1); fanfare.enabled 1) true, status.show 2) false, depth 6, wip.session kept
-	script := "1\n\n" + strings.Repeat("\n", 9) + // fanfare (enabled, use, six per-event sets, volume, hours, quiet)
+	script := "1\n\n" + strings.Repeat("\n", 12) + // fanfare (enabled, use, six per-event sets, volume, schedule, hours, lunch, quiet, custom)
 		"2\n" + // status
 		"\n6\n" + // discover
 		"\n" + // wip.session (TSK-082): Enter keeps
@@ -279,7 +279,7 @@ func TestConfigureDiscardKeepsFileIdentical(t *testing.T) {
 	p := userCfgPath(t)
 	runAll(t, []string{"user", "set", "status.show=false", "alerts.on=ask"})
 	before, _ := os.ReadFile(p)
-	out := configureScript(t, "1\nbogus\n1\n"+strings.Repeat("\n", 21)+"d\n", func() { runAll(t, []string{"configure"}) })
+	out := configureScript(t, "1\nbogus\n1\n"+strings.Repeat("\n", 24)+"d\n", func() { runAll(t, []string{"configure"}) })
 	after, _ := os.ReadFile(p)
 	if string(before) != string(after) || !strings.Contains(out, "discarded") {
 		t.Fatalf("file changed or no discard:\n%s\n%s", after, out)

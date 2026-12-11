@@ -184,20 +184,14 @@ func parseQuiet(s string) (from, to int, err error) {
 	return f, t, nil
 }
 
-// inQuiet reports whether t falls in the quiet-hours spec (empty or invalid: never; from == to: never).
+// inQuiet reports whether t falls in the quiet spec (same days+time syntax as fanfare.hours; a plain
+// HH:MM-HH:MM stays valid; empty or invalid: never; from == to: never).
 func inQuiet(spec string, t time.Time) bool {
 	if strings.TrimSpace(spec) == "" {
 		return false
 	}
-	from, to, err := parseQuiet(spec)
-	if err != nil || from == to {
-		return false
-	}
-	m := t.Hour()*60 + t.Minute()
-	if from < to {
-		return m >= from && m < to
-	}
-	return m >= from || m < to
+	h, err := parseQuietHours(spec, localeRegion())
+	return err == nil && h.allows(t)
 }
 
 // ---- coalescing ----

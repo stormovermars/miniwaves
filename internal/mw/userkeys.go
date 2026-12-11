@@ -12,6 +12,7 @@ import (
 // UserFanfare fields; every other key lives in UserConfig.Settings as a canonical string.
 
 type userKey struct {
+	Labels  map[string]string // plain-words text of a choice, shown by mw configure
 	Name    string
 	Group   string   // group id: fanfare, status, discover
 	Kind    string   // enum, bool, int, list, text
@@ -35,8 +36,13 @@ var userKeys = []userKey{
 	{Name: "fanfare.use.released", Group: "fanfare", Kind: "set", Default: "", Help: "Set for the released event; empty follows fanfare.use."},
 	{Name: "fanfare.use.online", Group: "fanfare", Kind: "set", Default: "", Help: "Set for the online event; empty follows fanfare.use."},
 	{Name: "fanfare.event_volume", Group: "fanfare", Kind: "volume", Default: "0.3", Help: "Volume (0 to 4, 1 = full) of mw fanfare play and of the events of a per-event set."},
-	{Name: "fanfare.hours", Group: "fanfare", Kind: "hours", Default: defaultHours, Help: "When sounds may play: days and a range, for example Mon-Fri 09:00-17:00 (workdays = your region's working days; several entries with ;), always or never. Default workdays 08:00-18:00; always restores sounds at any time."},
-	{Name: "fanfare.quiet", Group: "fanfare", Kind: "quiet", Default: "", Help: "Quiet hours HH:MM-HH:MM, for example 22:00-08:00: nothing plays then, on top of fanfare.hours; empty = no extra quiet range."},
+	{Name: "fanfare.schedule", Group: "fanfare", Kind: "enum", Choices: []string{"work-hours", "do-not-disturb", "always", "custom"}, Default: "work-hours",
+		Labels: map[string]string{"work-hours": "Play sounds only during work hours (fanfare.hours, minus fanfare.lunch)", "do-not-disturb": "Play sounds except during do-not-disturb hours (fanfare.quiet)", "always": "Always", "custom": "Custom (my own rules, fanfare.custom), e.g. allow Mon-Fri 09:00-17:00; quiet Mon-Fri 12:00-13:00"},
+		Help:   "When sounds may play. Unset with an explicit fanfare.quiet behaves as do-not-disturb (older setups keep working)."},
+	{Name: "fanfare.hours", Group: "fanfare", Kind: "hours", Default: defaultHours, Help: "Work hours (schedule work-hours): days and a range, for example Mon-Fri 09:00-17:00 (workdays = your region's working days; several entries with ;), always or never. Default workdays 08:00-18:00."},
+	{Name: "fanfare.lunch", Group: "fanfare", Kind: "lunch", Default: defaultLunch, Help: "Lunch break, quiet on workdays inside the work-hours schedule only (do-not-disturb, custom and always ignore it): HH:MM-HH:MM or off. Default 12:00-13:00 (Spain is nearer 14:00-16:00, China 12:00-14:00)."},
+	{Name: "fanfare.quiet", Group: "fanfare", Kind: "quiet", Default: defaultQuiet, Help: "Do-not-disturb hours (schedule do-not-disturb): same days and times syntax as fanfare.hours, for example Mon-Fri 22:00-08:00; Sat,Sun, or weekend, or never. Default 22:00-08:00. A plain HH:MM-HH:MM stays valid. Under work-hours an explicit value still silences on top."},
+	{Name: "fanfare.custom", Group: "fanfare", Kind: "custom", Default: "", Help: "Your own rules (schedule custom): allow/quiet entries separated by ;, for example allow Mon-Fri 09:00-17:00; allow Sat 10:00-12:00; quiet Mon-Fri 12:00-13:00. Allowed = matches an allow and no quiet; with no allow entries everything not quiet is allowed. An invalid value plays nothing."},
 	{Name: "status.show", Group: "status", Kind: "bool", Default: "true", Help: "Show the mw line in the chat status bar."},
 	{Name: "discover.home", Group: "discover", Kind: "bool", Default: "true", Help: "Also look for boards under your home folder."},
 	{Name: "discover.depth", Group: "discover", Kind: "int", lo: 1, hi: 6, Default: "4", Help: "How many folder levels deep to look for boards."},
@@ -97,7 +103,11 @@ func (k *userKey) allowed() string {
 	case "volume":
 		return "a number above 0 up to 4"
 	case "quiet":
-		return "HH:MM-HH:MM, for example 22:00-08:00"
+		return "days and HH:MM-HH:MM such as 22:00-08:00 or Mon-Fri 22:00-08:00; Sat,Sun, weekend, or never"
+	case "lunch":
+		return "HH:MM-HH:MM such as 12:00-13:00, or off"
+	case "custom":
+		return "allow/quiet entries separated by ;, e.g. allow Mon-Fri 09:00-17:00; quiet Mon-Fri 12:00-13:00"
 	case "hours":
 		return "days and HH:MM-HH:MM such as Mon-Fri 09:00-17:00, workdays 08:00-18:00, several separated by ;, always or never"
 	case "name":
@@ -145,7 +155,17 @@ func (k *userKey) normalize(val string) (string, error) {
 		}
 		return strconv.FormatFloat(f, 'g', -1, 64), nil
 	case "quiet":
-		if _, _, err := parseQuiet(v); err != nil {
+		if _, err := parseQuietHours(v, localeRegion()); err != nil {
+			return bad()
+		}
+		return v, nil
+	case "lunch":
+		if _, _, err := parseLunch(v); err != nil {
+			return bad()
+		}
+		return strings.ToLower(v), nil
+	case "custom":
+		if _, err := parseCustom(v, localeRegion()); err != nil {
 			return bad()
 		}
 		return v, nil

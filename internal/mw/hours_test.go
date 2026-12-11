@@ -11,10 +11,10 @@ import (
 func hoursEnv(t *testing.T, region string) {
 	t.Helper()
 	userCfgPath(t)
-	old, oldRegion := defaultHoursOverride, localeRegion
-	defaultHoursOverride = ""
+	old, oldRegion, oldLunch := defaultHoursOverride, localeRegion, defaultLunchOverride
+	defaultHoursOverride, defaultLunchOverride = "", ""
 	localeRegion = func() string { return region }
-	t.Cleanup(func() { defaultHoursOverride, localeRegion = old, oldRegion })
+	t.Cleanup(func() { defaultHoursOverride, localeRegion, defaultLunchOverride = old, oldRegion, oldLunch })
 }
 
 // 2026-12-11 is a Friday; 12 Sat, 13 Sun, 14 Mon.
@@ -130,8 +130,8 @@ func TestHoursInvalidFallsBack(t *testing.T) {
 	if reason := silentReason(hat(13, 12, 0)); !strings.Contains(reason, "fanfare.hours") { // Sunday, default blocks
 		t.Fatalf("%q", reason)
 	}
-	if silentReason(hat(11, 12, 0)) != "" {
-		t.Fatal("weekday noon must be allowed by the default")
+	if silentReason(hat(11, 10, 0)) != "" {
+		t.Fatal("weekday morning must be allowed by the default")
 	}
 }
 
@@ -152,7 +152,7 @@ func TestHoursQuietPrecedence(t *testing.T) {
 	if silentReason(hat(11, 14, 0)) != "" {
 		t.Fatal("outside quiet and hours=always is allowed")
 	}
-	runAll(t, []string{"user", "set", "fanfare.hours=Mon-Fri 09:00-17:00"})
+	runAll(t, []string{"user", "set", "fanfare.hours=Mon-Fri 09:00-17:00", "fanfare.schedule=work-hours"})
 	if r := silentReason(hat(11, 12, 30)); !strings.Contains(r, "quiet") {
 		t.Fatalf("%q", r)
 	}

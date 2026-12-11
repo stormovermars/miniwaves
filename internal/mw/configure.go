@@ -108,7 +108,11 @@ func configureInteractive(orig UserConfig, p string, in *bufio.Reader, out io.Wr
 				numbered := k.Kind == "enum" || k.Kind == "bool"
 				if numbered {
 					for n, ch := range k.Choices {
-						fmt.Fprintf(out, "  %d) %s\n", n+1, ch)
+						if l := k.Labels[ch]; l != "" {
+							fmt.Fprintf(out, "  %d) %s: %s\n", n+1, ch, l)
+						} else {
+							fmt.Fprintf(out, "  %d) %s\n", n+1, ch)
+						}
 					}
 				}
 				extra := ""

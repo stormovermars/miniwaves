@@ -168,7 +168,14 @@ func parseHM(x string) (int, bool) {
 }
 
 // parseHours reads a fanfare.hours spec; region resolves "workdays" and "weekend".
-func parseHours(spec, region string) (hoursSpec, error) {
+func parseHours(spec, region string) (hoursSpec, error) { return parseHoursOpt(spec, region, false) }
+
+// parseQuietHours is parseHours where an entry may be days only ("Sat,Sun", "weekend"): the whole day.
+func parseQuietHours(spec, region string) (hoursSpec, error) {
+	return parseHoursOpt(spec, region, true)
+}
+
+func parseHoursOpt(spec, region string, daysOnly bool) (hoursSpec, error) {
 	var hs hoursSpec
 	s := strings.TrimSpace(spec)
 	switch strings.ToLower(s) {
@@ -182,6 +189,16 @@ func parseHours(spec, region string) (hoursSpec, error) {
 		return hs, hoursErr(spec)
 	}
 	for _, seg := range strings.Split(s, ";") {
+		if t := strings.TrimSpace(seg); daysOnly && t != "" && !strings.Contains(t, ":") { // days only: the whole day
+			e := hourEntry{from: 0, to: 24 * 60}
+			for _, tok := range strings.Split(t, ",") {
+				if !addDays(strings.TrimSpace(tok), &e.days, region) {
+					return hs, hoursErr(spec)
+				}
+			}
+			hs.entries = append(hs.entries, e)
+			continue
+		}
 		var pending [7]bool
 		hasPending := false
 		for _, piece := range strings.Split(seg, ",") {
@@ -361,14 +378,29 @@ func hoursDescribe() string {
 	return out
 }
 
-// silentReason is "" when a sound may play at t, otherwise why not: an explicit fanfare.quiet range wins and
-// silences inside it; otherwise fanfare.hours decides.
+// silentReason is "" when a sound may play at t, otherwise why not. fanfare.schedule picks the rule:
+// work-hours (default): fanfare.hours minus the workday lunch, and an explicit fanfare.quiet still wins;
+// do-not-disturb: any time except fanfare.quiet; always: no gate; custom: fanfare.custom.
 func silentReason(t time.Time) string {
-	if inQuiet(fanfareUserSetting("fanfare.quiet"), t) {
+	switch scheduleMode() {
+	case "always":
+		return ""
+	case "do-not-disturb":
+		if q := quietSetting(); inQuiet(q, t) {
+			return "quiet hours (fanfare.quiet " + q + ")"
+		}
+		return ""
+	case "custom":
+		return customReason(t)
+	}
+	if q, ok := explicitSetting("fanfare.quiet"); ok && inQuiet(q, t) {
 		return "quiet hours (fanfare.quiet)"
 	}
 	if !activeHours().allows(t) {
 		return "outside fanfare.hours (" + hoursDescribe() + ")"
+	}
+	if lunchNow(t) {
+		return "lunch break (fanfare.lunch " + lunchSetting() + ")"
 	}
 	return ""
 }

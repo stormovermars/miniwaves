@@ -986,6 +986,7 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 		if merr != nil {
 			man = "no manifest (mw fanfare fetch)"
 		}
+		fmt.Println(scheduleDescribe())
 		fmt.Println("hours: " + hoursDescribe() + hoursSource())
 		fmt.Printf("collection: %d ready, %d unplayable here, %d incomplete, %d empty (bring your own); %s\n", ready, unplayable, incomplete, empty, man)
 		return nil
@@ -997,12 +998,13 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 		return fanfarePlayCommand(path, w, pos)
 	case "list":
 		if o["json"] != "true" {
+			fmt.Fprintln(os.Stderr, scheduleDescribe())
 			fmt.Fprintln(os.Stderr, "hours: "+hoursDescribe()+hoursSource())
 		}
 		return printData(append([]pairInfo{}, scanPairs(dir)...), o)
 	case "set":
 		if len(pos) == 0 {
-			return errors.New("usage: mw fanfare set enabled=true milestone_seconds=N finale_seconds=N volume=V task_beep=true dir=PATH hours=SPEC quiet=HH:MM-HH:MM")
+			return errors.New("usage: mw fanfare set enabled=true milestone_seconds=N finale_seconds=N volume=V task_beep=true dir=PATH hours=SPEC lunch=HH:MM-HH:MM|off schedule=work-hours|do-not-disturb|always|custom quiet=SPEC custom=RULES")
 		}
 		userSets, boardSet := map[string]string{}, false
 		for _, kv := range pos {
@@ -1010,11 +1012,11 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 			if !ok {
 				return fmt.Errorf("%q: expected KEY=VALUE", kv)
 			}
-			if k != "hours" && k != "quiet" {
+			if k != "hours" && k != "quiet" && k != "schedule" && k != "lunch" && k != "custom" {
 				boardSet = true
 			}
 			switch k {
-			case "hours", "quiet": // per-user keys fanfare.hours / fanfare.quiet
+			case "hours", "quiet", "schedule", "lunch", "custom": // per-user keys fanfare.<name>
 				userSets["fanfare."+k] = v
 			case "enabled":
 				b, e := strconv.ParseBool(v)
@@ -1076,6 +1078,7 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 				return e
 			}
 			if !boardSet {
+				fmt.Println("fanfare " + scheduleDescribe())
 				fmt.Println("fanfare hours: " + hoursDescribe() + hoursSource())
 				return nil
 			}
@@ -1164,8 +1167,8 @@ func hoursSource() string {
 	if user {
 		src = " (fanfare.hours, set by you)"
 	}
-	if q := fanfareUserSetting("fanfare.quiet"); q != "" {
-		src += "; quiet " + q + " (fanfare.quiet) also applies"
+	if q, ok := explicitSetting("fanfare.quiet"); ok {
+		src += "; quiet " + q + " (fanfare.quiet) applies per the schedule"
 	}
 	return src
 }
