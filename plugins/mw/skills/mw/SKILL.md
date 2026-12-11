@@ -31,6 +31,7 @@ A tiny board for coding work. Items: prompt (request), story (outcome), task/spi
 ## Leave cue on demand
 - `mw leave now --reason "why"` cues the user to leave the assistant alone (sound or text, per their `leave.*` settings). Coordinators only: a worker never fires it.
 - Fire it only when (a) every running job has what it needs, so no question to the user is pending, and (b) the user sent at least two messages in about ten minutes that were status or progress questions, not decisions the work waits on.
+- No media yet (the cue is spoken instead)? `mw leave fetch` downloads and imports the three videos from the GitHub release.
 - Never while a question to the user is open. A second call inside `leave.now_cooldown` (30 min) is silent, and `leave.mode=off` means no cue; do not retry or work around either.
 
 ## Machine load

@@ -445,14 +445,14 @@ func leaveCue(s leaveSettings, mode string, rnd func(int) int) string {
 	case "audio":
 		n := leavePickName(s.Pick, true, rnd)
 		if n == "" {
-			return spoken("no media yet; mw leave import DIR adds the videos")
+			return spoken("no media yet; mw leave fetch downloads them (or mw leave import DIR)")
 		}
 		_, a := leaveMedia(n)
 		note(leavePlayAudio(a))
 	case "video":
 		n := leavePickName(s.Pick, false, rnd)
 		if n == "" {
-			return spoken("no media yet; mw leave import DIR adds the videos")
+			return spoken("no media yet; mw leave fetch downloads them (or mw leave import DIR)")
 		}
 		v, _ := leaveMedia(n)
 		if err := leaveOpen(v); err != nil {
@@ -528,8 +528,10 @@ func leaveNow(reason string, now time.Time, rnd func(int) int, out io.Writer) {
 	case quietNow(now):
 		outcome = "quiet"
 	case s.NowCooldown > 0 && st.LastNow != "":
-		// a timestamp in the future (the clock stepped back) counts as inside the cooldown
-		if last, err := time.Parse(time.RFC3339, st.LastNow); err == nil && now.Sub(last) < time.Duration(s.NowCooldown)*time.Minute {
+		// a timestamp in the future (the clock stepped back) counts as inside the cooldown...
+		// ...but one further ahead than the cooldown itself is stale (a bad clock once), not a lockout
+		cd := time.Duration(s.NowCooldown) * time.Minute
+		if last, err := time.Parse(time.RFC3339, st.LastNow); err == nil && now.Sub(last) < cd && now.Sub(last) >= -cd {
 			outcome = "cooldown"
 		}
 	}
@@ -556,7 +558,7 @@ func leaveNow(reason string, now time.Time, rnd func(int) int, out io.Writer) {
 
 // ---- command ----
 
-const leaveUsage = "usage: mw leave [status] | mw leave now [--reason TEXT] | mw leave test [audio|video|text|cover] | mw leave set mode=audio pick=random min_rows=6 min_tokens=1000000 lock=off | mw leave import DIR [--as man=FILE woman=FILE child=FILE]"
+const leaveUsage = "usage: mw leave [status] | mw leave now [--reason TEXT] | mw leave test [audio|video|text|cover] | mw leave set mode=audio pick=random min_rows=6 min_tokens=1000000 lock=off | mw leave import DIR [--as man=FILE woman=FILE child=FILE] | mw leave fetch"
 
 func leaveCommand(args []string) error {
 	sub := "status"
@@ -625,9 +627,14 @@ func leaveCommand(args []string) error {
 		}
 		fmt.Println("saved", p)
 		return nil
+	case "fetch":
+		if len(args) != 0 {
+			return errors.New(leaveUsage)
+		}
+		return leaveFetch(os.Stdout)
 	case "import":
 		if len(args) == 0 {
-			return errors.New(leaveUsage)
+			return errors.New(leaveUsage + "\nno folder given; mw leave fetch downloads the three videos from the GitHub release")
 		}
 		dir, as := args[0], map[string]string{}
 		rest := args[1:]

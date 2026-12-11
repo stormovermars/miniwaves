@@ -415,18 +415,23 @@ func TestLeaveNowClockBackAndQuiet(t *testing.T) {
 	rnd := func(int) int { return 0 }
 	var out bytes.Buffer
 	leaveNow("a", t0, rnd, &out)
-	// the clock stepped back: the stored time is in the future, so the call is inside the cooldown
+	// the clock stepped back a little: the stored time is in the future, within the cooldown, so it is inside it
 	out.Reset()
-	leaveNow("b", t0.Add(-2*time.Hour), rnd, &out)
+	leaveNow("b", t0.Add(-10*time.Minute), rnd, &out)
 	if len(*calls) != 1 || !strings.Contains(out.String(), "cooldown") {
 		t.Fatalf("clock back: %v %s", *calls, out.String())
+	}
+	// CHR-031: a stored time further ahead than now+cooldown is stale, so the call cues again
+	leaveNow("b2", t0.Add(-2*time.Hour), rnd, &out)
+	if len(*calls) != 2 {
+		t.Fatalf("far-future timestamp must be stale: %v", *calls)
 	}
 	// quiet hours silence the cue and are logged
 	runAll(t, []string{"user", "set", "fanfare.quiet=00:00-23:59", "leave.now_cooldown=0"})
 	out.Reset()
 	leaveNow("c", t0.Add(3*time.Hour), rnd, &out) // 15:00 UTC, inside 00:00-23:59
 	log := readLeaveState().NowLog
-	if len(*calls) != 1 || !strings.Contains(out.String(), "quiet") || log[len(log)-1].Outcome != "quiet" {
+	if len(*calls) != 2 || !strings.Contains(out.String(), "quiet") || log[len(log)-1].Outcome != "quiet" {
 		t.Fatalf("quiet: %v %s %+v", *calls, out.String(), log)
 	}
 }
