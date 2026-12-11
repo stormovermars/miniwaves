@@ -84,6 +84,7 @@ func TestRegionFromLocale(t *testing.T) {
 	cases := map[string]string{
 		"en_RO": "RO", "hu_HU": "HU", "hu_HU.UTF-8": "HU", "en_RO@calendar=gregorian": "RO", "de_DE.UTF-8@euro": "DE",
 		"en-GB": "GB", "zh-Hans-CN": "CN", "ar_SA": "SA", "he_IL.UTF-8": "IL", "C": "", "POSIX": "", "en": "", "": "", "C.UTF-8": "",
+		"en_US@rg=huzzzz": "HU", "en_US@rg=sazzzz": "SA", "en-US-u-rg-sazzzz": "SA", "en-US-u-ca-gregory-rg-ilzzzz": "IL", "en_US@rg=zz": "ZZ", "en_US@rg=": "US",
 	}
 	for in, want := range cases {
 		if got := regionFromLocale(in); got != want {
@@ -180,7 +181,6 @@ func TestHoursGateEventsLeaveAndTest(t *testing.T) {
 	if ls := plays(t, log, 1); len(ls) != 1 {
 		t.Fatalf("%q", ls)
 	}
-	nowFunc = func() time.Time { return hat(14, 12, 0) } // Monday noon, a minute later in the coalescing sense
 	nowFunc = func() time.Time { return hat(14, 12, 0).Add(time.Hour) }
 	if r, err := fireEvent(w, "needs-you", eventFire{}); err != nil || !strings.HasPrefix(r, "playing") {
 		t.Fatalf("weekday: %q %v", r, err)

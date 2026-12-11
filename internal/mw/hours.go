@@ -24,18 +24,19 @@ const defaultHours = "workdays 08:00-18:00"
 // defaultHoursOverride replaces defaultHours for a user who set nothing; only tests set it (TestMain: always).
 var defaultHoursOverride string
 
-// weekendByRegion lists regions whose weekend is not Saturday-Sunday, from the CLDR supplemental weekData
-// (weekendStart/weekendEnd), abridged to the regions that differ, CLDR 44. Unknown regions: Sat, Sun.
+// weekendByRegion lists the regions whose weekend is not Saturday-Sunday. Source: Unicode CLDR
+// common/supplemental/supplementalData.xml, <weekData> weekendStart/weekendEnd, as shipped in CLDR 48 (ICU 78;
+// checked against Intl.Locale.getWeekInfo). Abridged to the regions that differ. Regions absent here use Sat-Sun.
 var weekendByRegion = map[string][]time.Weekday{
 	"BH": {time.Friday, time.Saturday}, "DZ": {time.Friday, time.Saturday}, "EG": {time.Friday, time.Saturday},
 	"IL": {time.Friday, time.Saturday}, "IQ": {time.Friday, time.Saturday}, "JO": {time.Friday, time.Saturday},
-	"KW": {time.Friday, time.Saturday}, "LY": {time.Friday, time.Saturday}, "MV": {time.Friday, time.Saturday},
+	"KW": {time.Friday, time.Saturday}, "LY": {time.Friday, time.Saturday},
 	"OM": {time.Friday, time.Saturday}, "QA": {time.Friday, time.Saturday}, "SA": {time.Friday, time.Saturday},
 	"SD": {time.Friday, time.Saturday}, "SY": {time.Friday, time.Saturday}, "YE": {time.Friday, time.Saturday},
 	"AF": {time.Thursday, time.Friday},
 	"IR": {time.Friday},
 	"IN": {time.Sunday},
-	"NP": {time.Saturday},
+	"UG": {time.Sunday},
 }
 
 func regionWeekend(region string) []time.Weekday {
@@ -46,9 +47,18 @@ func regionWeekend(region string) []time.Weekday {
 }
 
 // regionFromLocale extracts the region of a locale string: en_RO, hu_HU.UTF-8, de-DE, en_RO@calendar=gregorian,
-// zh-Hans-CN. "C", "POSIX" and strings without a region give "".
+// zh-Hans-CN. A region override wins over the language's region: macOS writes en_US@rg=huzzzz when the Region
+// setting differs, and BCP 47 has en-US-u-rg-huzzzz. "C", "POSIX" and strings without a region give "".
 func regionFromLocale(s string) string {
 	s = strings.TrimSpace(s)
+	low := strings.ToLower(s)
+	for _, key := range []string{"rg=", "-rg-"} {
+		if i := strings.Index(low, key); i >= 0 {
+			if v := low[i+len(key):]; len(v) >= 2 && isLetters(v[:2]) {
+				return strings.ToUpper(v[:2])
+			}
+		}
+	}
 	if i := strings.IndexAny(s, ".@"); i >= 0 {
 		s = s[:i]
 	}
@@ -62,14 +72,41 @@ func regionFromLocale(s string) string {
 	return ""
 }
 
+func isLetters(s string) bool {
+	for _, r := range s {
+		if r < 'a' || r > 'z' {
+			return false
+		}
+	}
+	return true
+}
+
 // localeRegion is the user's region from the OS (macOS AppleLocale, Windows user locale), then LC_ALL, LC_TIME, LANG.
-// A var so tests set it.
+// A set LC_ALL of C or POSIX means "no region" and stops the search. The lookup runs once per process (it execs
+// `defaults` on macOS). A var so tests set it.
 var localeRegion = func() string {
-	if r := regionFromLocale(osLocale()); r != "" {
+	regionOnce.Do(func() { regionCached = lookupRegion() })
+	return regionCached
+}
+
+var (
+	regionOnce   sync.Once
+	regionCached string
+)
+
+// osLocaleFn is the OS locale lookup; tests replace it.
+var osLocaleFn = osLocale
+
+func lookupRegion() string {
+	if r := regionFromLocale(osLocaleFn()); r != "" {
 		return r
 	}
 	for _, k := range []string{"LC_ALL", "LC_TIME", "LANG"} {
-		if r := regionFromLocale(os.Getenv(k)); r != "" {
+		v := strings.TrimSpace(os.Getenv(k))
+		if k == "LC_ALL" && v != "" && regionFromLocale(v) == "" { // POSIX: a set LC_ALL overrides the rest
+			return ""
+		}
+		if r := regionFromLocale(v); r != "" {
 			return r
 		}
 	}
@@ -371,9 +408,12 @@ func hoursDescribe() string {
 	if where == "" {
 		where = "unknown region"
 	}
-	out := strings.ReplaceAll(spec, "workdays", "workdays ("+daysLabel(workdaysOf(region))+" for "+where+")")
-	if strings.Contains(spec, "weekend") {
-		out = strings.ReplaceAll(out, "weekend", "weekend ("+daysLabel(regionWeekend(region))+" for "+where+")")
+	out := spec
+	for _, w := range []string{"workdays", "Workdays", "WORKDAYS"} {
+		out = strings.ReplaceAll(out, w, w+" ("+daysLabel(workdaysOf(region))+" for "+where+")")
+	}
+	for _, w := range []string{"weekend", "Weekend", "WEEKEND"} {
+		out = strings.ReplaceAll(out, w, w+" ("+daysLabel(regionWeekend(region))+" for "+where+")")
 	}
 	return out
 }

@@ -498,7 +498,7 @@ func leaveAfterChange(path string, w *Workspace) {
 		writeLeaveState(st)
 	}
 	unlock()
-	if fire && !quietNow(time.Now()) { // fanfare.quiet and fanfare.hours silence the cue too
+	if fire && !quietNow(nowFunc()) { // fanfare.quiet and fanfare.hours silence the cue too
 		leaveCue(s, s.Mode, rand.Intn)
 	}
 }

@@ -640,7 +640,7 @@ func resetFinale(w *Workspace) {
 func playPendingFanfare(path string, w *Workspace) {
 	ev := fanfarePending
 	fanfarePending = nil
-	if ev == nil || !soundAllowed(path) || quietNow(time.Now()) {
+	if ev == nil || !soundAllowed(path) || quietNow(nowFunc()) {
 		return
 	}
 	if err := playClip(w, ev.kind); err != nil {
@@ -1161,8 +1161,7 @@ func licenseLine(l string) string {
 
 // hoursSource says where the active hours come from, for mw fanfare.
 func hoursSource() string {
-	spec, user := hoursSettingSpec()
-	_ = spec
+	_, user := hoursSettingSpec()
 	src := " (default; mw fanfare set hours=always plays at any time)"
 	if user {
 		src = " (fanfare.hours, set by you)"

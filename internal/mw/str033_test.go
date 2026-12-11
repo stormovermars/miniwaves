@@ -228,3 +228,79 @@ func TestScheduleLunch(t *testing.T) {
 		t.Fatal("dnd ignores lunch")
 	}
 }
+
+func TestWeekendTable(t *testing.T) {
+	if got := daysLabel(workdaysOf("SA")); got != "Sun-Thu" {
+		t.Fatalf("SA %s", got)
+	}
+	if got := daysLabel(workdaysOf("UG")); got != "Mon-Sat" {
+		t.Fatalf("UG %s", got)
+	}
+	for _, r := range []string{"MV", "NP"} { // not in CLDR 48: Sat-Sun
+		if got := daysLabel(workdaysOf(r)); got != "Mon-Fri" {
+			t.Fatalf("%s %s", r, got)
+		}
+	}
+}
+
+func TestLocaleRegionPosixAndCache(t *testing.T) {
+	old := osLocaleFn
+	osLocaleFn = func() string { return "" }
+	t.Cleanup(func() { osLocaleFn = old })
+	t.Setenv("LC_TIME", "en_HU")
+	t.Setenv("LANG", "en_HU")
+	t.Setenv("LC_ALL", "C")
+	if got := lookupRegion(); got != "" {
+		t.Fatalf("LC_ALL=C must stop the search: %q", got)
+	}
+	t.Setenv("LC_ALL", "")
+	if got := lookupRegion(); got != "HU" {
+		t.Fatalf("%q", got)
+	}
+}
+
+// The wave-close, finale and task-beep path gates on fanfare.hours through the injectable clock.
+func TestPendingFanfareHonoursHours(t *testing.T) {
+	dir, log := imFixture(t)
+	hoursEnv(t, "RO")
+	runAll(t, []string{"user", "set", "fanfare.hours=workdays 08:00-18:00"})
+	w := evWorkspace(dir)
+	old := nowFunc
+	t.Cleanup(func() { nowFunc = old })
+	nowFunc = func() time.Time { return hat(13, 12, 0) } // Sunday noon
+	fanfarePending = &fanfareEvent{"milestone"}
+	playPendingFanfare(filepath.Join(t.TempDir(), ".miniwaves.json"), w)
+	time.Sleep(300 * time.Millisecond)
+	if b, _ := os.ReadFile(log); len(b) != 0 {
+		t.Fatalf("played on Sunday: %q", b)
+	}
+	nowFunc = func() time.Time { return hat(14, 10, 0) } // Monday morning
+	fanfarePending = &fanfareEvent{"milestone"}
+	playPendingFanfare(filepath.Join(t.TempDir(), ".miniwaves.json"), w)
+	plays(t, log, 1)
+}
+
+// The leave cue after a board change gates on fanfare.hours through the injectable clock.
+func TestLeaveCueHonoursHours(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		now  time.Time
+		want int
+	}{{"sunday", hat(13, 12, 0), 0}, {"monday", hat(14, 10, 0), 1}} {
+		t.Run(c.name, func(t *testing.T) {
+			inTempDir(t)
+			calls, _ := leaveEnv(t)
+			putMedia(t, "man.mov", "man.m4a")
+			t.Setenv("MW_FANFARE_PLAYER", "/usr/bin/true")
+			hoursEnv(t, "RO")
+			old := nowFunc
+			t.Cleanup(func() { nowFunc = old })
+			nowFunc = func() time.Time { return c.now }
+			runAll(t, []string{"init", "L"}, []string{"leave", "set", "min_rows=3", "min_tokens=0", "mode=audio"})
+			leaveFill(t, 3, "a")
+			if n := leaveAudioCalls(*calls); n != c.want {
+				t.Fatalf("%s: %d cues, want %d", c.name, n, c.want)
+			}
+		})
+	}
+}
