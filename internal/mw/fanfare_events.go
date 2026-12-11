@@ -42,6 +42,10 @@ func isFanfareEvent(s string) bool { _, ok := canonEvent(s); return ok }
 // never a question, a failure or a release (so a finale plays unless something higher is pending).
 var eventRank = map[string]int{"needs-you": 60, "failed": 50, "released": 40, "finale": 35, "done": 30, "online": 20}
 
+// eventOnlyPairs are bring-your-own pairs made of event sounds; "use: all" (random choice) never picks them,
+// only a set or a fanfare.use.<event> key that names them does.
+var eventOnlyPairs = map[string]bool{"im": true}
+
 const coalesceWindow = 10 * time.Second
 
 // ---- own files of a pair folder ----
@@ -221,6 +225,9 @@ func coalesce(ev string, now time.Time) bool {
 	if p == "" {
 		return true
 	}
+	if unlock, err := lockFile(p+".lock", time.Now().Add(2*time.Second)); err == nil { // read-modify-write under a lock
+		defer unlock()
+	}
 	var st coalesceState
 	if b, err := os.ReadFile(p); err == nil {
 		_ = json.Unmarshal(b, &st)
@@ -262,9 +269,14 @@ func fireEvent(w *Workspace, ev string, f eventFire) (string, error) {
 	if !f.test {
 		now := nowFunc()
 		// fanfare.enabled gates the automatic wave-close and finale sounds, not an explicit "mw fanfare play"
+		dir := expandHome(c.Dir)
 		switch {
+		case !fanfareOn(c) && len(userEventUse()) == 0: // choosing an event set is the opt-in; otherwise off means silent
+			return "fanfare is off: no sound (mw fanfare on)", nil
 		case quietNow(now):
 			return "quiet hours: no sound", nil
+		case runningFinaleBeats(dir, ev):
+			return "a finale is playing: " + ev + " skipped", nil
 		case !coalesce(ev, now):
 			return "coalesced: a higher or equal event played within " + coalesceWindow.String(), nil
 		}
@@ -284,7 +296,10 @@ func fireEvent(w *Workspace, ev string, f eventFire) (string, error) {
 	if file == "" {
 		return "", fmt.Errorf("pair %s has no sound for %s", p.Name, ev)
 	}
-	vol := eventVolume()
+	vol := c.Volume // movie clips keep their volume; event-only sets play at the low event volume
+	if eventOnlyPairs[p.Name] {
+		vol = eventVolume()
+	}
 	kind := "milestone"
 	if ev == "finale" {
 		kind = "finale"
@@ -293,6 +308,12 @@ func fireEvent(w *Workspace, ev string, f eventFire) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("playing %s %s (%ds, volume %g): %s", p.Name, ev, secs, vol, file), nil
+}
+
+// runningFinaleBeats: a finale clip still playing is never cut by a lower-ranked event (done, online).
+func runningFinaleBeats(dir, ev string) bool {
+	_, finale := playingState(dir)
+	return finale && eventRank[ev] < eventRank["finale"]
 }
 
 func fanfarePlayCommand(path string, w *Workspace, pos []string) error {

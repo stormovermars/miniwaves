@@ -123,7 +123,7 @@ func TestLegacyBehaviourUnchanged(t *testing.T) {
 	seen := map[string]bool{}
 	for i := 0; i < 3; i++ {
 		p, err := pickPairFor(fanfareCfg(w), dir, func(n int) int {
-			if n != 2 {
+			if n != 1 { // im is event-only: "all" never includes it
 				t.Fatalf("ready pairs %d", n)
 			}
 			return i % n
@@ -133,8 +133,22 @@ func TestLegacyBehaviourUnchanged(t *testing.T) {
 		}
 		seen[p.Name] = true
 	}
-	if !seen["a"] || !seen["im"] {
+	if !seen["a"] || seen["im"] {
 		t.Fatalf("%v", seen)
+	}
+	// ... but a set that names it, or a per-event key, still reaches it
+	w.Fanfare.Use = "im"
+	if p, err := pickPairFor(fanfareCfg(w), dir, func(int) int { return 0 }); err != nil || p.Name != "im" {
+		t.Fatalf("%v %v", p, err)
+	}
+	// one per-event key leaves the other events on the old path (board volume, no coalescing)
+	w.Fanfare.Use = "a"
+	runAll(t, []string{"user", "set", "fanfare.use.needs-you=im"})
+	if err := playClip(w, "finale"); err != nil {
+		t.Fatal(err)
+	}
+	if ls := plays(t, log, 3); len(ls) != 3 || !strings.Contains(ls[2], "a/finale.ogg 300 0.8") {
+		t.Fatalf("%q", ls)
 	}
 	// the old test syntax still works
 	runAll(t, []string{"fanfare", "set", "dir=" + dir})
@@ -189,11 +203,16 @@ func TestFirePathCoalescesAndRespectsOff(t *testing.T) {
 	if !strings.HasPrefix(got[0], "playing") || !strings.HasPrefix(got[1], "playing") || !strings.HasPrefix(got[2], "coalesced") {
 		t.Fatalf("%q", got)
 	}
-	// an explicit play does not depend on fanfare.enabled (that gates only the automatic sounds)
+	// fanfare off and no per-event set: silent
 	off := false
 	w.Fanfare.Enabled = &off
 	nowFunc = func() time.Time { return time.Now().Add(time.Minute) }
 	t.Cleanup(func() { nowFunc = time.Now })
+	if r, err := fireEvent(w, "needs-you", eventFire{}); err != nil || !strings.Contains(r, "off") {
+		t.Fatalf("%q %v", r, err)
+	}
+	// choosing an event set is the opt-in: it plays although fanfare.enabled is off
+	runAll(t, []string{"user", "set", "fanfare.use.needs-you=im"})
 	if r, err := fireEvent(w, "needs-you", eventFire{}); err != nil || !strings.HasPrefix(r, "playing") {
 		t.Fatalf("%q %v", r, err)
 	}
@@ -269,4 +288,51 @@ func TestTestCommandEvents(t *testing.T) {
 		t.Fatal(out)
 	}
 	wantErr(t, "usage", "fanfare", "test", "bogus")
+}
+
+func TestFinaleNotCutByLowerEvent(t *testing.T) {
+	dir, _ := imFixture(t)
+	w := evWorkspace(dir)
+	for _, ev := range []string{"needs-you", "done", "online"} {
+		runAll(t, []string{"user", "set", "fanfare.use." + ev + "=im"})
+	}
+	cmd := exec.Command("sleep", "30")
+	if err := cmd.Start(); err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(func() { cmd.Process.Kill(); cmd.Wait() })
+	recordPlayer(dir, cmd.Process.Pid, "finale")
+	for _, ev := range []string{"done", "online"} {
+		if r, _ := fireEvent(w, ev, eventFire{}); !strings.Contains(r, "finale is playing") {
+			t.Fatalf("%s: %q", ev, r)
+		}
+	}
+	if r, err := fireEvent(w, "needs-you", eventFire{}); err != nil || !strings.HasPrefix(r, "playing") { // a question still comes through
+		t.Fatalf("%q %v", r, err)
+	}
+}
+
+func TestEventVolumeOnlyForEventOnlyPairs(t *testing.T) {
+	dir, _ := imFixture(t)
+	w := evWorkspace(dir)
+	w.Fanfare.Volume = 0.8
+	runAll(t, []string{"user", "set", "fanfare.use.needs-you=im", "fanfare.use.done=a"})
+	if r, err := fireEvent(w, "needs-you", eventFire{test: true}); err != nil || !strings.Contains(r, "volume 0.3") {
+		t.Fatalf("%q %v", r, err)
+	}
+	if r, err := fireEvent(w, "done", eventFire{test: true}); err != nil || !strings.Contains(r, "volume 0.8") { // a movie clip keeps its volume
+		t.Fatalf("%q %v", r, err)
+	}
+}
+
+func TestEventOptionOnlyWithUse(t *testing.T) {
+	inTempDir(t)
+	runAll(t, []string{"init", "F"})
+	wantErr(t, "--event only", "fanfare", "play", "done", "--event", "x")
+}
+
+func TestImSlotReadme(t *testing.T) {
+	if !strings.Contains(imReadme(), "needs-you.<ext>") {
+		t.Fatal("im readme")
+	}
 }

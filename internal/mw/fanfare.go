@@ -254,7 +254,7 @@ func canPlay(file string) bool {
 func pickPair(dir string, pick func(int) int) (*pairInfo, error) {
 	var ready []pairInfo
 	for _, p := range scanPairs(dir) {
-		if p.State == "ready" {
+		if p.State == "ready" && !eventOnlyPairs[p.Name] { // "all" never includes event-only pairs such as im
 			ready = append(ready, p)
 		}
 	}
@@ -699,11 +699,11 @@ func playClip(w *Workspace, kind string) error {
 		return nil
 	}
 	c := fanfareEffective(w)
-	if len(userEventUse()) > 0 { // opted in to per-event sets: the done and finale events follow them, coalesced, at event volume
-		ev := "done"
-		if kind == "finale" {
-			ev = "finale"
-		}
+	ev := "done"
+	if kind == "finale" {
+		ev = "finale"
+	}
+	if userEventUse()[ev] != "" { // only an event with its own fanfare.use.<event> leaves the old path; the others are untouched
 		_, err := fireEvent(w, ev, eventFire{})
 		return err
 	}
@@ -878,7 +878,11 @@ func fanfareFetch(dir string, pairs []fanfarePair, client *http.Client, out io.W
 		folder := filepath.Join(dir, s.Name)
 		err := os.MkdirAll(folder, 0o755)
 		if err == nil {
-			err = os.WriteFile(filepath.Join(folder, "README.txt"), []byte(byoReadme(s.Label, s.Fanfare, s.Finale)), 0o644)
+			readme := byoReadme(s.Label, s.Fanfare, s.Finale)
+			if s.Name == "im" {
+				readme = imReadme()
+			}
+			err = os.WriteFile(filepath.Join(folder, "README.txt"), []byte(readme), 0o644)
 		}
 		if err != nil {
 			fmt.Fprintf(out, "fail %s: %v\n", s.Name, err)
@@ -919,6 +923,9 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 	sub := ""
 	if len(pos) > 0 {
 		sub, pos = pos[0], pos[1:]
+	}
+	if o["event"] != "" && sub != "use" {
+		return errors.New("--event only goes with: mw fanfare use NAME --event E,...")
 	}
 	if sub == "on" || sub == "off" { // short for: set enabled=true|false
 		if len(pos) != 0 {
@@ -1061,7 +1068,7 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 		if len(pos) == 1 {
 			kind = pos[0]
 		}
-		if ev, _ := canonEvent(kind); kind != "task" && (len(userEventUse()) > 0 || ev != "done" && ev != "finale") {
+		if ev, _ := canonEvent(kind); kind != "task" && (userEventUse()[ev] != "" || ev != "done" && ev != "finale") {
 			r, err := fireEvent(w, ev, eventFire{test: true})
 			if err != nil {
 				return err

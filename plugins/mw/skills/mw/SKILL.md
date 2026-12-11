@@ -25,6 +25,9 @@ A tiny board for coding work. Items: prompt (request), story (outcome), task/spi
 - `mw board -A` shows every tenant; `mw log -A -n 20` shows what happened lately; `mw review` shows what waits on a human.
 - Reply short: `DONE ID - result` or `BLOCKED ID - one question`.
 
+## Fanfare events
+- `mw fanfare play EVENT` (needs-you, done, finale, failed, released, online) is for coordinators only: a worker never plays sounds on its own initiative. Fire `needs-you` only when a question to the user is open. Several events within 10 seconds play one sound; do not repeat or retry a call that printed `coalesced`, `quiet hours` or `fanfare is off`.
+
 ## Machine load
 Heavy work shares one machine with every other session. The rules apply to any machine; names and paths are examples.
 1. Never cap background workers inside a session; use load control.
