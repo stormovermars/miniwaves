@@ -4,4 +4,11 @@ Release notes per version are in `releases/`. This file lists what is merged and
 
 ## Unreleased
 
+Everything below ships as 0.3.30 (see `releases/0.3.30.md`).
+
+- **STR-033:** `mw update` and `mw update --check` exit 0 when already up to date (no more exit 2); `--check --exit-code` exits 10 when an update is available. `mw update --notes [FROM..TO]` prints release notes. `releases/TEMPLATE.md` plus enforcement in `scripts/check-release.sh` (0.3.30+). `mw help agents` (same text as the mw skill, test-checked). The fanfare events are documented with when to fire each.
+- **Sound schedule:** `fanfare.schedule` = `work-hours` (default), `do-not-disturb`, `always`, `custom`; `fanfare.custom` rules; `fanfare.lunch` (default 12:00-13:00, quiet on workdays under work-hours); `fanfare.quiet` takes days and times and defaults to `22:00-08:00` (an explicit `fanfare.quiet` without a schedule behaves as do-not-disturb). Per-region default hours and lunch from an embedded table (`scripts/gen_work_hours.py`).
+- **STR-032 r2:** the macOS `@rg=` region override, the injectable clock in the wave-close and leave-cue paths, CLDR 48 weekend table, `LC_ALL=C` stops the locale search, cached locale lookup.
+- **CHR-032:** `mw leave fetch` lows: redirect test, one limited GET, no stray hint, atomic import, newest release with the videos.
+
 **Behaviour change (STR-032): sounds are now quiet outside work hours by default.** New key `fanfare.hours` (days plus `HH:MM-HH:MM`, several entries with `;`, `workdays`, `weekend`, `always`, `never`), default `workdays 08:00-18:00`: fanfare, finale, `mw fanfare play`, the leave cue and `mw leave now` stay silent at night and on weekends (your region's weekend, from CLDR weekData and the OS locale; Sat/Sun when unknown). `mw fanfare set hours=always` (or `mw user set fanfare.hours=always`) restores the old behaviour. `fanfare.quiet` still works on top and wins. `mw fanfare` and `mw fanfare list` show the active hours; `mw fanfare test` and `mw leave test` ignore them. Released in 0.3.29: `mw leave fetch` (STR-031) and leave cooldown/fanfare docs fixes (CHR-031). Released in 0.3.28: fanfare events, per-event sets, the `im` set and quiet hours (STR-029), and `mw leave now` (STR-030).

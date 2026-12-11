@@ -74,6 +74,8 @@ Events within 10 seconds play one sound (the highest rank wins: needs-you, faile
 ## Fanfare events
 - `mw fanfare play EVENT` (needs-you, done, finale, failed, released, online) is for coordinators only: a worker never plays sounds on its own initiative. Fire `needs-you` only when a question to the user is open. Several events within 10 seconds play one sound; do not repeat or retry a call that printed `coalesced`, `quiet hours`, `outside fanfare.hours` (sounds play only on the user's workdays 08:00-18:00 by default) or `fanfare is off`.
 
+When to fire each event, in plain words: `needs-you` a question to the user is open; `failed` something broke and the user must look; `released` a version was published; `finale` a whole tenant or job is finished; `done` a batch or wave finished; `online` this coordinator came up or resumed (once per start). The block above has the schedule keys; `mw help agents` prints the whole block.
+
 ## Leave cue on demand
 - `mw leave now --reason "why"` cues the user to leave the assistant alone (sound or text, per their `leave.*` settings). Coordinators only: a worker never fires it.
 - Fire it only when (a) every running job has what it needs, so no question to the user is pending, and (b) the user sent at least two messages in about ten minutes that were status or progress questions, not decisions the work waits on.

@@ -314,7 +314,9 @@ func TestLeaveImport(t *testing.T) {
 	var cmds []string
 	old := leaveExtract
 	leaveExtract = func(in, out string) error { // the import extracts under temporary ".NAME.new" names
-		un := func(p string) string { return strings.Replace(strings.TrimPrefix(filepath.Base(p), "."), ".new", "", 1) }
+		un := func(p string) string {
+			return strings.Replace(strings.TrimPrefix(filepath.Base(p), "."), ".new", "", 1)
+		}
 		cmds = append(cmds, un(in)+">"+un(out))
 		return os.WriteFile(out, []byte("a"), 0o644)
 	}
