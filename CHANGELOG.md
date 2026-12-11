@@ -4,4 +4,4 @@ Release notes per version are in `releases/`. This file lists what is merged and
 
 ## Unreleased
 
-Nothing yet. Released in 0.3.27: `mw cost` token usage per row (STR-194) and the machine-load rules in `mw help load` (CHR-027).
+Nothing yet. Released in 0.3.28: fanfare events, per-event sets, the `im` set and quiet hours (STR-029), and `mw leave now` (STR-030).

@@ -118,3 +118,7 @@ No schema change (still 9), no migration step. Archive entries gain optional `ar
 ## 0.3.27
 
 No schema change (still 9), no migration step. Token usage is a new `cost` event on a row; an older mw keeps those events and does not show them. Run 0.3.27 on every computer that shares a board if you want `mw cost` and the `tokens:` lines.
+
+## 0.3.28
+
+No schema change (still 9), no migration step.
