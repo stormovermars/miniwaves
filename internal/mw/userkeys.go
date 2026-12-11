@@ -225,6 +225,26 @@ func userValue(c UserConfig, k *userKey) (string, string) {
 			return v, "user"
 		}
 	}
+	v, src := effectiveDefault(k)
+	return v, src
+}
+
+// effectiveDefault is the default in force: for fanfare.hours and fanfare.lunch the region's typical value where
+// the table has one (source "default for HU"), otherwise the key's static default.
+func effectiveDefault(k *userKey) (string, string) {
+	if defaultHoursOverride == "" {
+		r := strings.ToUpper(localeRegion())
+		if h, l, ok := regionDefault(r); ok {
+			switch k.Name {
+			case "fanfare.hours":
+				return h, "default for " + r
+			case "fanfare.lunch":
+				if l != "" {
+					return l, "default for " + r
+				}
+			}
+		}
+	}
 	return k.Default, "default"
 }
 
@@ -265,7 +285,8 @@ func userGetKeys(c UserConfig, only string, w *Workspace) []userGetKey {
 		if ch == nil {
 			ch = []string{}
 		}
-		out = append(out, userGetKey{k.Name, v, k.Default, src, k.Group, ch})
+		dv, _ := effectiveDefault(k)
+		out = append(out, userGetKey{k.Name, v, dv, src, k.Group, ch})
 	}
 	return out
 }

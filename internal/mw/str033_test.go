@@ -363,3 +363,47 @@ func TestWorkHoursTableUpToDate(t *testing.T) {
 		t.Fatal("internal/mw/workhours_gen.go is stale: run scripts/gen_work_hours.py")
 	}
 }
+
+func TestCompatNeedsQuietAlone(t *testing.T) {
+	sat(t, "RO", "fanfare.hours=Mon-Fri 09:00-17:00", "fanfare.quiet=22:00-07:00") // no schedule: work-hours plus quiet
+	if scheduleMode() != "work-hours" {
+		t.Fatalf("mode %s", scheduleMode())
+	}
+	if silentReason(hat(13, 12, 0)) == "" { // Sunday noon: outside the hours
+		t.Fatal("Sunday noon must be silent")
+	}
+	if silentReason(hat(14, 20, 0)) == "" || silentReason(hat(14, 23, 0)) == "" { // Monday evening and quiet night
+		t.Fatal("outside hours / inside quiet must be silent")
+	}
+	if silentReason(hat(14, 10, 0)) != "" {
+		t.Fatal("Monday morning plays")
+	}
+}
+
+func TestInvalidQuietPlaysNothing(t *testing.T) {
+	for _, mode := range []string{"fanfare.schedule=do-not-disturb", "fanfare.schedule=work-hours"} {
+		sat(t, "RO", mode, "fanfare.hours=always")
+		updateUserConfigForTest(t, "fanfare.quiet", "garbage")
+		if r := silentReason(hat(14, 3, 0)); !strings.Contains(r, "invalid fanfare.quiet") {
+			t.Fatalf("%s: %q", mode, r)
+		}
+	}
+	sat(t, "RO") // compat path
+	updateUserConfigForTest(t, "fanfare.quiet", "garbage")
+	if silentReason(hat(14, 3, 0)) == "" {
+		t.Fatal("compat path plays on an invalid quiet")
+	}
+}
+
+func TestUserShowsRegionDefaults(t *testing.T) {
+	hoursEnv(t, "HU")
+	c, _, _, _ := readUserConfig()
+	if v, src := userValue(c, userKeyByName("fanfare.hours")); v != "workdays 09:00-17:00" || src != "default for HU" {
+		t.Fatalf("%q %q", v, src)
+	}
+	hoursEnv(t, "RO")
+	c, _, _, _ = readUserConfig()
+	if v, src := userValue(c, userKeyByName("fanfare.hours")); v != "workdays 08:00-18:00" || src != "default" {
+		t.Fatalf("%q %q", v, src)
+	}
+}

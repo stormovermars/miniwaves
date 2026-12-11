@@ -139,7 +139,13 @@ func TestHoursInvalidFallsBack(t *testing.T) {
 func updateUserConfigForTest(t *testing.T, key, val string) {
 	t.Helper()
 	p, _ := userConfigPath()
-	if err := updateUserConfig(p, func(c *UserConfig) (bool, error) { c.Settings[key] = val; return true, nil }); err != nil {
+	if err := updateUserConfig(p, func(c *UserConfig) (bool, error) {
+		if c.Settings == nil {
+			c.Settings = map[string]string{}
+		}
+		c.Settings[key] = val
+		return true, nil
+	}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -153,7 +159,7 @@ func TestHoursQuietPrecedence(t *testing.T) {
 	if silentReason(hat(11, 14, 0)) != "" {
 		t.Fatal("outside quiet and hours=always is allowed")
 	}
-	runAll(t, []string{"user", "set", "fanfare.hours=Mon-Fri 09:00-17:00", "fanfare.schedule=work-hours"})
+	runAll(t, []string{"user", "set", "fanfare.hours=Mon-Fri 09:00-17:00"})
 	if r := silentReason(hat(11, 12, 30)); !strings.Contains(r, "quiet") {
 		t.Fatalf("%q", r)
 	}

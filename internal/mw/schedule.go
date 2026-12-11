@@ -26,8 +26,8 @@ func explicitSetting(name string) (string, bool) {
 	return v, ok && v != ""
 }
 
-// scheduleMode is the active schedule. Without an explicit fanfare.schedule, an explicit fanfare.quiet means
-// do-not-disturb (setups from 0.3.28-0.3.30 keep working); otherwise work-hours.
+// scheduleMode is the active schedule. Without an explicit fanfare.schedule, an explicit fanfare.quiet (and no
+// explicit fanfare.hours or fanfare.lunch) means do-not-disturb (setups from 0.3.28-0.3.30 keep working); otherwise work-hours.
 func scheduleMode() string {
 	if v, ok := explicitSetting("fanfare.schedule"); ok {
 		for _, m := range scheduleModes {
@@ -36,8 +36,13 @@ func scheduleMode() string {
 			}
 		}
 	}
+	// compat: an explicit quiet alone (no schedule, no hours, no lunch) is do-not-disturb; with explicit hours it
+	// stays work-hours plus quiet on top
 	if _, ok := explicitSetting("fanfare.schedule"); !ok {
-		if _, q := explicitSetting("fanfare.quiet"); q {
+		_, q := explicitSetting("fanfare.quiet")
+		_, h := explicitSetting("fanfare.hours")
+		_, l := explicitSetting("fanfare.lunch")
+		if q && !h && !l {
 			return "do-not-disturb"
 		}
 	}
@@ -226,6 +231,23 @@ func workHoursNote() string {
 	r := strings.ToUpper(localeRegion())
 	if w, ok := regionWork[r]; ok {
 		return "\nwork hours: " + w.start + "-" + w.end + " (default for " + r + ")"
+	}
+	return ""
+}
+
+var quietWarned sync.Map
+
+// invalidQuiet is "" when fanfare.quiet is unset or valid; a hand-edited invalid value warns once and plays nothing.
+func invalidQuiet() string {
+	q, ok := explicitSetting("fanfare.quiet")
+	if !ok {
+		return ""
+	}
+	if _, err := parseQuietHours(q, localeRegion()); err != nil {
+		if _, seen := quietWarned.LoadOrStore(q, true); !seen {
+			fmt.Fprintln(os.Stderr, "mw: fanfare.quiet:", err, "- nothing plays")
+		}
+		return "invalid fanfare.quiet: nothing plays"
 	}
 	return ""
 }

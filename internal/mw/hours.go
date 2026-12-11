@@ -442,12 +442,18 @@ func silentReason(t time.Time) string {
 	case "always":
 		return ""
 	case "do-not-disturb":
+		if r := invalidQuiet(); r != "" {
+			return r
+		}
 		if q := quietSetting(); inQuiet(q, t) {
 			return "quiet hours (fanfare.quiet " + q + ")"
 		}
 		return ""
 	case "custom":
 		return customReason(t)
+	}
+	if r := invalidQuiet(); r != "" {
+		return r
 	}
 	if q, ok := explicitSetting("fanfare.quiet"); ok && inQuiet(q, t) {
 		return "quiet hours (fanfare.quiet)"
