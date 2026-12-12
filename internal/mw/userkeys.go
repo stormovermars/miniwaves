@@ -224,6 +224,14 @@ func userValue(c UserConfig, k *userKey) (string, string) {
 		if v, ok := c.Settings[k.Name]; ok {
 			return v, "user"
 		}
+		if k.Name == "fanfare.schedule" { // same compat rule as scheduleMode: a lone explicit quiet is do-not-disturb
+			_, q := c.Settings["fanfare.quiet"]
+			_, h := c.Settings["fanfare.hours"]
+			_, l := c.Settings["fanfare.lunch"]
+			if q && !h && !l {
+				return "do-not-disturb", "default (fanfare.quiet is set)"
+			}
+		}
 	}
 	v, src := effectiveDefault(k)
 	return v, src

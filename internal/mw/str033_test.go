@@ -407,3 +407,20 @@ func TestUserShowsRegionDefaults(t *testing.T) {
 		t.Fatalf("%q %q", v, src)
 	}
 }
+
+// CHR-033: mw user shows the schedule actually in force for a quiet-only config.
+func TestUserShowsDoNotDisturbForQuietOnly(t *testing.T) {
+	k := userKeyByName("fanfare.schedule")
+	c := UserConfig{Settings: map[string]string{"fanfare.quiet": "22:00-07:00"}}
+	if v, _ := userValue(c, k); v != "do-not-disturb" {
+		t.Fatalf("quiet only: %q", v)
+	}
+	c.Settings["fanfare.hours"] = "Mon-Fri 09:00-17:00"
+	if v, _ := userValue(c, k); v != "work-hours" {
+		t.Fatalf("quiet+hours: %q", v)
+	}
+	c = UserConfig{Settings: map[string]string{"fanfare.quiet": "22:00-07:00", "fanfare.schedule": "always"}}
+	if v, src := userValue(c, k); v != "always" || src != "user" {
+		t.Fatalf("explicit: %q %q", v, src)
+	}
+}

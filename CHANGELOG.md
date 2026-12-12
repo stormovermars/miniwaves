@@ -4,6 +4,7 @@ Release notes per version are in `releases/`. This file lists what is merged and
 
 ## Unreleased
 
+- **CHR-033:** `mw user` shows `fanfare.schedule` as `do-not-disturb` when only `fanfare.quiet` is set (the compatibility rule: an explicit quiet with no explicit schedule, hours or lunch; with explicit hours it stays `work-hours` plus quiet on top), matching what actually plays.
 - **STR-034:** `mw fanfare events` (and a compact block in `mw fanfare list`, USAGE, the skill and `mw help agents`) says what each event means, who fires it and whether mw fires it itself (`online` never). `mw fanfare fetch im [--force]` downloads the `im` sounds (npm `nodebb-plugin-soundpack-vintage-im` 0.1.0, MIT, from registry.npmjs.org, sha512 pinned): six distinct files, one per event, including the ICQ uh-oh for `needs-you`; staged, all-or-nothing, never overwrites your files without `--force`. The repository holds no audio.
 Nothing yet. Released in 0.3.30 (see `releases/0.3.30.md`):
 
