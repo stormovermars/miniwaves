@@ -130,3 +130,7 @@ No schema change (still 9), no migration step.
 ## 0.3.30
 
 No schema change (still 9), no migration step. Sounds now follow `fanfare.schedule` (default `work-hours`); a user who had only `fanfare.quiet` set keeps that behaviour as `do-not-disturb`.
+
+## 0.3.31
+
+No schema change (still 9), no migration step.

@@ -4,9 +4,11 @@ Release notes per version are in `releases/`. This file lists what is merged and
 
 ## Unreleased
 
+Nothing yet. Released in 0.3.31 (see `releases/0.3.31.md`):
+
 - **CHR-033:** `mw user` shows `fanfare.schedule` as `do-not-disturb` when only `fanfare.quiet` is set (the compatibility rule: an explicit quiet with no explicit schedule, hours or lunch; with explicit hours it stays `work-hours` plus quiet on top), matching what actually plays.
 - **STR-034:** `mw fanfare events` (and a compact block in `mw fanfare list`, USAGE, the skill and `mw help agents`) says what each event means, who fires it and whether mw fires it itself (`online` never). `mw fanfare fetch im [--force]` downloads the `im` sounds (npm `nodebb-plugin-soundpack-vintage-im` 0.1.0, MIT, from registry.npmjs.org, sha512 pinned): six distinct files, one per event, including the ICQ uh-oh for `needs-you`; staged, all-or-nothing, never overwrites your files without `--force`. The repository holds no audio.
-Nothing yet. Released in 0.3.30 (see `releases/0.3.30.md`):
+Released in 0.3.30 (see `releases/0.3.30.md`):
 
 - **STR-033:** `mw update` and `mw update --check` exit 0 when already up to date (no more exit 2); `--check --exit-code` exits 10 when an update is available. `mw update --notes [FROM..TO]` prints release notes. `releases/TEMPLATE.md` plus enforcement in `scripts/check-release.sh` (0.3.30+). `mw help agents` (same text as the mw skill, test-checked). The fanfare events are documented with when to fire each.
 - **Sound schedule:** `fanfare.schedule` = `work-hours` (default), `do-not-disturb`, `always`, `custom`; `fanfare.custom` rules; `fanfare.lunch` (default 12:00-13:00, quiet on workdays under work-hours); `fanfare.quiet` takes days and times and defaults to `22:00-08:00` (an explicit `fanfare.quiet` without a schedule behaves as do-not-disturb). Per-region default hours and lunch from an embedded table (`scripts/gen_work_hours.py`).
