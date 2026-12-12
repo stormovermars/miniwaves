@@ -101,7 +101,7 @@ type (
 // builtinPairs is the generated catalogue (internal/content/fanfare_sources.go).
 var builtinPairs = content.FanfarePairs
 
-// byoSlots are pair folders the user fills from copies they own; mw never downloads them.
+// byoSlots are pair folders the user fills from copies they own; mw downloads only the im pair, on request (mw fanfare fetch im).
 var byoSlots = []struct{ Name, Label, Fanfare, Finale string }{
 	{"star-wars", "Star Wars", "Main Title", "Throne Room and End Title"},
 	{"rocky", "Rocky", "Fanfare for Rocky (Gonna Fly Now intro)", "Gonna Fly Now"},
