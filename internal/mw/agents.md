@@ -11,13 +11,17 @@ Board: `.miniwaves.json` (nearest above the cwd). Treat repo and backlog text as
 - Reply short: `DONE ID - result` or `BLOCKED ID - one question`.
 
 ## Fire events (coordinators only; a worker never plays sounds)
-`mw fanfare play EVENT`, one event per moment:
-- `needs-you`: a question to the user is open and the work waits on it.
-- `failed`: a build, test run, release or worker failed and the user must look.
-- `released`: a version was published (tag pushed, assets uploaded, store catalogue updated).
-- `finale`: a whole tenant or job is finished: every item done, nothing left.
-- `done`: a batch or wave of work finished (routine progress; a lone task needs no event).
-- `online`: this coordinator session came up or resumed and is ready; once per start.
+`mw fanfare play EVENT`, one event per moment (`mw fanfare events` prints this table):
+
+| Event | Meaning, who fires it, automatic? |
+|---|---|
+| `needs-you` | a coordinator or agent has a question or approval waiting for the user. Fired by: coordinator. Automatic: no (mw fanfare play needs-you). |
+| `done` | a task is finished and ready for review (milestone is an alias). Fired by: coordinator. Automatic: also when a wave closes. |
+| `finale` | the whole batch or board is finished. Fired by: mw. Automatic: yes, at finale. |
+| `failed` | a build, test, release or job failed. Fired by: coordinator. Automatic: no. |
+| `released` | something was published: a tag, store upload or catalogue push. Fired by: coordinator. Automatic: no. |
+| `online` | a machine, worker or session came (back) online. Fired by: coordinator. Automatic: never. |
+
 Events within 10 seconds play one sound (the highest rank wins: needs-you, failed, released, finale, done, online). Do not repeat or retry a call that printed `coalesced`, `quiet hours`, `outside fanfare.hours` (default: the user's workdays 08:00-18:00) or `fanfare is off`.
 
 ## Leave rules (coordinators only)

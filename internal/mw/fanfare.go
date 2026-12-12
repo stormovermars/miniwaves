@@ -917,12 +917,15 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err := allowOptions(o, "json", "event"); err != nil {
+	if err := allowOptions(o, "json", "event", "force"); err != nil {
 		return err
 	}
 	sub := ""
 	if len(pos) > 0 {
 		sub, pos = pos[0], pos[1:]
+	}
+	if o["force"] == "true" && sub != "fetch" {
+		return errors.New("--force only goes with: mw fanfare fetch im --force")
 	}
 	if o["event"] != "" && sub != "use" {
 		return errors.New("--event only goes with: mw fanfare use NAME --event E,...")
@@ -938,7 +941,7 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 	switch sub {
 	case "":
 		if len(pos) != 0 {
-			return errors.New("usage: mw fanfare [on | off | set K=V... | sets | use NAME|all [--event E,...] | play EVENT | test [task|milestone|EVENT] | fetch | list | stop]")
+			return errors.New("usage: mw fanfare [on | off | set K=V... | sets | use NAME|all [--event E,...] | play EVENT | test [task|milestone|EVENT] | fetch [im [--force]] | events | list | stop]")
 		}
 		pairs := scanPairs(dir)
 		ready, unplayable, incomplete, empty := 0, 0, 0, 0
@@ -996,10 +999,19 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 		return fanfareUseCommand(path, w, pos, o["event"])
 	case "play":
 		return fanfarePlayCommand(path, w, pos)
+	case "events":
+		if len(pos) != 0 {
+			return errors.New("usage: mw fanfare events")
+		}
+		fmt.Print(fanfareEventsTable)
+		return nil
 	case "list":
 		if o["json"] != "true" {
 			fmt.Fprintln(os.Stderr, scheduleDescribe())
 			fmt.Fprintln(os.Stderr, "hours: "+hoursDescribe()+hoursSource())
+		}
+		if o["json"] != "true" {
+			defer fmt.Fprint(os.Stderr, "\nevents (mw fanfare events):\n"+fanfareEventsTable)
 		}
 		return printData(append([]pairInfo{}, scanPairs(dir)...), o)
 	case "set":
@@ -1141,15 +1153,18 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 		fmt.Printf("stopped %d player(s)\n", stopPlayers(dir))
 		return nil
 	case "fetch":
-		if len(pos) != 0 {
-			return errors.New("usage: mw fanfare fetch")
+		if len(pos) == 1 && pos[0] == "im" {
+			return imFetch(dir, o["force"] == "true", os.Stdout)
+		}
+		if len(pos) != 0 || o["force"] == "true" {
+			return errors.New("usage: mw fanfare fetch | mw fanfare fetch im [--force]")
 		}
 		if n := fanfareFetch(dir, builtinPairs, fanfareHTTP, os.Stdout); n > 0 {
 			return fmt.Errorf("%d fetch step(s) failed", n)
 		}
 		return nil
 	}
-	return fmt.Errorf("unknown fanfare command %q (set, sets, use, play, test, fetch, list, stop)", sub)
+	return fmt.Errorf("unknown fanfare command %q (set, sets, use, play, test, fetch, events, list, stop)", sub)
 }
 
 func licenseLine(l string) string {

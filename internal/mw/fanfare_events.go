@@ -364,8 +364,18 @@ func fanfareUseEvents(w *Workspace, name, events string) error {
 	return nil
 }
 
+// fanfareEventsTable: what each event means, who fires it and whether mw fires it by itself.
+// The same text is in USAGE.md, internal/mw/agents.md (mw help agents) and the mw skill.
+const fanfareEventsTable = `needs-you  a coordinator or agent has a question or approval waiting for the user. Fired by: coordinator. Automatic: no (mw fanfare play needs-you).
+done       a task is finished and ready for review (milestone is an alias). Fired by: coordinator. Automatic: also when a wave closes.
+finale     the whole batch or board is finished. Fired by: mw. Automatic: yes, at finale.
+failed     a build, test, release or job failed. Fired by: coordinator. Automatic: no.
+released   something was published: a tag, store upload or catalogue push. Fired by: coordinator. Automatic: no.
+online     a machine, worker or session came (back) online. Fired by: coordinator. Automatic: never.
+`
+
 func imReadme() string {
-	return "Bring your own: Instant messenger (im)\n\nmw never downloads this set (the sounds are copyrighted). Put one file per event here, named after the event, from sounds you own (a symlink works):\n\n" +
-		"  needs-you.<ext>  a question for you\n  done.<ext>       a task is done (the same slot as fanfare.<ext>)\n  finale.<ext>     a tenant or job is finished\n  failed.<ext>     something failed\n  released.<ext>   a release went out\n  online.<ext>     a session came online\n\n" +
-		"An event without a file plays done. Both done and finale must exist before the pair counts as ready. Use it with: mw fanfare use im --event needs-you,done,failed,released,online (or mw user set fanfare.use=im for everything).\n"
+	return "Instant messenger (im)\n\nmw fanfare fetch im downloads the six event sounds (npm nodebb-plugin-soundpack-vintage-im 0.1.0, MIT; sha512 pinned) into this folder; nothing else is ever downloaded. Or put your own files here, one per event, named after the event (a symlink works); mw fanfare fetch im never overwrites them unless you add --force:\n\n" +
+		"  needs-you.<ext>  a question or approval waits for you (fetched: the ICQ uh-oh)\n  done.<ext>       a task is finished (the same slot as fanfare.<ext>)\n  finale.<ext>     the whole batch or board is finished\n  failed.<ext>     a build, test, release or job failed\n  released.<ext>   something was published\n  online.<ext>     a machine, worker or session came online (manual only)\n\n" +
+		"An event without a file plays done. Both done and finale must exist before the pair counts as ready. Use it with: mw fanfare use im --event needs-you,done,failed,released,online (or mw user set fanfare.use=im for everything). mw fanfare events explains each event.\n"
 }

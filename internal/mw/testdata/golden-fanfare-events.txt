@@ -1,0 +1,6 @@
+needs-you  a coordinator or agent has a question or approval waiting for the user. Fired by: coordinator. Automatic: no (mw fanfare play needs-you).
+done       a task is finished and ready for review (milestone is an alias). Fired by: coordinator. Automatic: also when a wave closes.
+finale     the whole batch or board is finished. Fired by: mw. Automatic: yes, at finale.
+failed     a build, test, release or job failed. Fired by: coordinator. Automatic: no.
+released   something was published: a tag, store upload or catalogue push. Fired by: coordinator. Automatic: no.
+online     a machine, worker or session came (back) online. Fired by: coordinator. Automatic: never.
