@@ -43,15 +43,8 @@ func imServer(t *testing.T, tgz []byte, pin string) {
 	t.Helper()
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.Write(tgz) }))
 	t.Cleanup(srv.Close)
-	ou, os512, oc := imTarballURL, imSHA512, assetURLCheck
-	t.Cleanup(func() { imTarballURL, imSHA512, assetURLCheck = ou, os512, oc })
-	su, _ := url.Parse(srv.URL)
-	assetURLCheck = func(u *url.URL) error {
-		if u.Host == su.Host {
-			return nil
-		}
-		return oc(u)
-	}
+	ou, os512 := imTarballURL, imSHA512
+	t.Cleanup(func() { imTarballURL, imSHA512 = ou, os512 })
 	imTarballURL = srv.URL + "/pkg.tgz"
 	if pin == "" {
 		s := sha512.Sum512(tgz)
@@ -167,5 +160,60 @@ func TestFanfareEventsGolden(t *testing.T) {
 		if !strings.Contains(got, e+" ") {
 			t.Fatalf("missing %s", e)
 		}
+	}
+}
+
+func TestImURLCheckExactAndNoRedirect(t *testing.T) {
+	if imPinnedURL != imTarballURL || !strings.HasPrefix(imPinnedURL, "https://registry.npmjs.org/") {
+		t.Fatal("pinned URL")
+	}
+	for _, u := range []string{imPinnedURL + "x", "http://registry.npmjs.org/nodebb-plugin-soundpack-vintage-im/-/nodebb-plugin-soundpack-vintage-im-0.1.0.tgz", "https://registry.npmjs.org/other/-/other-1.0.0.tgz", "https://github.com/a"} {
+		pu, _ := url.Parse(u)
+		if imURLCheck(pu) == nil {
+			t.Errorf("accepted %s", u)
+		}
+	}
+	// a redirect from the allowed URL is refused
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/other" {
+			t.Error("followed the redirect")
+		}
+		http.Redirect(w, r, "/other", http.StatusFound)
+	}))
+	defer srv.Close()
+	ou := imTarballURL
+	t.Cleanup(func() { imTarballURL = ou })
+	imTarballURL = srv.URL + "/pkg.tgz"
+	if err := imFetch(t.TempDir(), false, &bytes.Buffer{}); err == nil {
+		t.Fatal("redirect accepted")
+	}
+}
+
+func TestImFetchShadowingAndLicense(t *testing.T) {
+	imServer(t, imTar(t, nil), "")
+	dir := t.TempDir()
+	f := filepath.Join(dir, "im")
+	os.MkdirAll(f, 0o755)
+	os.WriteFile(filepath.Join(f, "fanfare.mp3"), []byte("mine"), 0o644) // would win over done.wav
+	if err := imFetch(dir, false, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "fanfare.mp3") {
+		t.Fatal(err)
+	}
+	os.Remove(filepath.Join(f, "fanfare.mp3"))
+	os.WriteFile(filepath.Join(f, "LICENSE.txt"), []byte("mine"), 0o644)
+	if err := imFetch(dir, false, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "LICENSE.txt") {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(f, "fanfare.mp3"), []byte("mine"), 0o644)
+	if err := imFetch(dir, true, &bytes.Buffer{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(f, "fanfare.mp3")); err == nil {
+		t.Fatal("shadowing fanfare.mp3 kept")
+	}
+	if b, _ := os.ReadFile(filepath.Join(f, "LICENSE.txt")); string(b) == "mine" {
+		t.Fatal("license not replaced")
+	}
+	if es, _ := os.ReadDir(dir); len(es) != 1 {
+		t.Fatalf("stage left behind: %v", es)
 	}
 }

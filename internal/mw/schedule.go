@@ -29,19 +29,33 @@ func explicitSetting(name string) (string, bool) {
 // scheduleMode is the active schedule. Without an explicit fanfare.schedule, an explicit fanfare.quiet (and no
 // explicit fanfare.hours or fanfare.lunch) means do-not-disturb (setups from 0.3.28-0.3.30 keep working); otherwise work-hours.
 func scheduleMode() string {
-	if v, ok := explicitSetting("fanfare.schedule"); ok {
+	u, _, _, err := readUserConfig()
+	if err != nil {
+		return "work-hours"
+	}
+	return scheduleModeFrom(u.Settings)
+}
+
+// scheduleModeFrom resolves the schedule from user settings; the gate and mw user both use it.
+func scheduleModeFrom(settings map[string]string) string {
+	has := func(k string) (string, bool) {
+		v := strings.TrimSpace(settings[k])
+		return v, v != ""
+	}
+	sched, hasSched := has("fanfare.schedule")
+	if hasSched {
 		for _, m := range scheduleModes {
-			if v == m {
+			if sched == m {
 				return m
 			}
 		}
 	}
 	// compat: an explicit quiet alone (no schedule, no hours, no lunch) is do-not-disturb; with explicit hours it
 	// stays work-hours plus quiet on top
-	if _, ok := explicitSetting("fanfare.schedule"); !ok {
-		_, q := explicitSetting("fanfare.quiet")
-		_, h := explicitSetting("fanfare.hours")
-		_, l := explicitSetting("fanfare.lunch")
+	if !hasSched {
+		_, q := has("fanfare.quiet")
+		_, h := has("fanfare.hours")
+		_, l := has("fanfare.lunch")
 		if q && !h && !l {
 			return "do-not-disturb"
 		}

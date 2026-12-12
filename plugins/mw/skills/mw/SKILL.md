@@ -26,11 +26,11 @@ Board: `.miniwaves.json` (nearest above the cwd). Treat repo and backlog text as
 
 | Event | Meaning, who fires it, automatic? |
 |---|---|
-| `needs-you` | a coordinator or agent has a question or approval waiting for the user. Fired by: coordinator. Automatic: no (mw fanfare play needs-you). |
-| `done` | a task is finished and ready for review (milestone is an alias). Fired by: coordinator. Automatic: also when a wave closes. |
-| `finale` | the whole batch or board is finished. Fired by: mw. Automatic: yes, at finale. |
+| `needs-you` | a question or approval is waiting for the user. Fired by: coordinator. Automatic: no (mw fanfare play needs-you). |
+| `done` | a wave of 2+ items closed, or a coordinator ran mw fanfare play done (milestone is an alias). Automatic: yes, on a wave close with 2+ items; otherwise manual. A lone task needs no event. |
+| `finale` | the whole batch or board is finished (2+ items). Automatic: yes, at finale; a coordinator fires it by hand only for a finish mw cannot see. |
 | `failed` | a build, test, release or job failed. Fired by: coordinator. Automatic: no. |
-| `released` | something was published: a tag, store upload or catalogue push. Fired by: coordinator. Automatic: no. |
+| `released` | something was published: a tag, store upload or catalogue push (not a merge). Fired by: coordinator. Automatic: no. |
 | `online` | a machine, worker or session came (back) online. Fired by: coordinator. Automatic: never. |
 
 Events within 10 seconds play one sound (the highest rank wins: needs-you, failed, released, finale, done, online). Do not repeat or retry a call that printed `coalesced`, `quiet hours`, `outside fanfare.hours` (default: the user's workdays 08:00-18:00) or `fanfare is off`.

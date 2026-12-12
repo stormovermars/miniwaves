@@ -424,3 +424,11 @@ func TestUserShowsDoNotDisturbForQuietOnly(t *testing.T) {
 		t.Fatalf("explicit: %q %q", v, src)
 	}
 }
+
+func TestUserScheduleMatchesGate(t *testing.T) {
+	k := userKeyByName("fanfare.schedule")
+	c := UserConfig{Settings: map[string]string{"fanfare.schedule": "bogus", "fanfare.quiet": "22:00-07:00"}}
+	if v, _ := userValue(c, k); v != scheduleModeFrom(c.Settings) || v != "work-hours" {
+		t.Fatalf("invalid schedule shows %q", v)
+	}
+}

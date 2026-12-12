@@ -221,16 +221,21 @@ func userValue(c UserConfig, k *userKey) (string, string) {
 			return c.Fanfare.Use, "user"
 		}
 	default:
+		if k.Name == "fanfare.schedule" { // the same resolution as the gate (scheduleModeFrom)
+			m := scheduleModeFrom(c.Settings)
+			if v, ok := c.Settings[k.Name]; ok && strings.TrimSpace(v) != "" {
+				if strings.TrimSpace(v) == m {
+					return m, "user"
+				}
+				return m, "user (invalid " + v + ", plays as " + m + ")"
+			}
+			if m != k.Default {
+				return m, "default (fanfare.quiet is set)"
+			}
+			break
+		}
 		if v, ok := c.Settings[k.Name]; ok {
 			return v, "user"
-		}
-		if k.Name == "fanfare.schedule" { // same compat rule as scheduleMode: a lone explicit quiet is do-not-disturb
-			_, q := c.Settings["fanfare.quiet"]
-			_, h := c.Settings["fanfare.hours"]
-			_, l := c.Settings["fanfare.lunch"]
-			if q && !h && !l {
-				return "do-not-disturb", "default (fanfare.quiet is set)"
-			}
 		}
 	}
 	v, src := effectiveDefault(k)

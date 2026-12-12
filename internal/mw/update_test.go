@@ -214,9 +214,10 @@ func TestVersionLinks(t *testing.T) {
 
 func TestAssetURLPinned(t *testing.T) {
 	for u, ok := range map[string]bool{
-		"https://github.com/x/y/releases/download/v1/a.tar.gz":                             true,
-		"https://objects.githubusercontent.com/a":                                          true,
-		"https://release-assets.githubusercontent.com/github-production-release-asset/1/a": true,
+		"https://github.com/x/y/releases/download/v1/a.tar.gz":                                                         true,
+		"https://objects.githubusercontent.com/a":                                                                      true,
+		"https://release-assets.githubusercontent.com/github-production-release-asset/1/a":                             true,
+		"https://registry.npmjs.org/nodebb-plugin-soundpack-vintage-im/-/nodebb-plugin-soundpack-vintage-im-0.1.0.tgz": false, // only mw fanfare fetch im may use npm, with its own exact-URL check
 		"http://github.com/a":                                         false,
 		"http://release-assets.githubusercontent.com/a":               false,
 		"https://evil.example/a":                                      false,

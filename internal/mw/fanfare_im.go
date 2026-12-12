@@ -6,13 +6,17 @@ import (
 	"compress/gzip"
 	"crypto/sha512"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 // mw fanfare fetch im (STR-034): downloads the npm package nodebb-plugin-soundpack-vintage-im 0.1.0 (MIT) from
@@ -20,9 +24,25 @@ import (
 // that map to events into the "im" pair folder. The repository holds no audio. Same host allowlist and limited
 // GET as mw update and mw leave fetch.
 
+// imPinnedURL is the only URL mw fanfare fetch im will GET; npm is not on the shared update/leave allowlist.
+const imPinnedURL = "https://registry.npmjs.org/nodebb-plugin-soundpack-vintage-im/-/nodebb-plugin-soundpack-vintage-im-0.1.0.tgz"
+
+// imURLCheck accepts exactly imTarballURL (tests point that var at an httptest server).
+func imURLCheck(u *url.URL) error {
+	if u.String() != imTarballURL {
+		return fmt.Errorf("refusing download from %s", u.Redacted())
+	}
+	return nil
+}
+
+// imClient follows no redirect: the registry serves the tarball directly.
+var imClient = &http.Client{Timeout: 120 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error {
+	return errors.New("refusing redirect")
+}}
+
 // vars so tests can point them at an httptest server and a generated tarball.
 var (
-	imTarballURL = "https://registry.npmjs.org/nodebb-plugin-soundpack-vintage-im/-/nodebb-plugin-soundpack-vintage-im-0.1.0.tgz"
+	imTarballURL = imPinnedURL
 	imSHA512     = "58d9d94e9c485ef46623c44e34d12f3ed36736dda9928505ed46aa25b3bcdc81ec95c012f40254c0186a364d8f6f7ef5bfa4f65555f58574a72643743cb22fdb"
 	imMaxBytes   = int64(16 << 20)
 	imMaxFile    = int64(8 << 20)
@@ -87,7 +107,14 @@ func imExtract(b []byte) (map[string][]byte, error) {
 
 // imFetch downloads, verifies and installs the im sounds into dir/im. Nothing is written when any step fails.
 func imFetch(dir string, force bool, out io.Writer) error {
-	b, err := getAssetLimited(imTarballURL, imMaxBytes)
+	pu, err := url.Parse(imTarballURL)
+	if err == nil {
+		err = imURLCheck(pu)
+	}
+	var b []byte
+	if err == nil {
+		b, err = getLimited(imClient, imTarballURL, imMaxBytes)
+	}
 	if err != nil {
 		return fmt.Errorf("fetch im: %w (nothing was written)", err)
 	}
@@ -101,17 +128,24 @@ func imFetch(dir string, force bool, out io.Writer) error {
 		return fmt.Errorf("fetch im: %w", err)
 	}
 	folder := filepath.Join(dir, "im")
-	if !force {
-		var clash []string
-		for _, m := range imMap {
-			if f := findTrack(folder, m.Event); f != "" {
-				clash = append(clash, f)
-			}
+	// what the new files replace or shadow: any extension of an event file, fanfare.* / milestone.* (they win
+	// over done.*), and LICENSE.txt
+	var existing []string
+	for _, m := range imMap {
+		existing = append(existing, allTracks(folder, m.Event)...)
+	}
+	existing = append(existing, allTracks(folder, "fanfare")...)
+	existing = append(existing, allTracks(folder, "milestone")...)
+	if _, err := os.Stat(filepath.Join(folder, "LICENSE.txt")); err == nil {
+		existing = append(existing, filepath.Join(folder, "LICENSE.txt"))
+	}
+	if len(existing) > 0 && !force {
+		var names []string
+		for _, f := range existing {
+			names = append(names, filepath.Base(f))
 		}
-		if len(clash) > 0 {
-			sort.Strings(clash)
-			return fmt.Errorf("fetch im: %s already in %s; nothing was written (--force replaces them)", strings.Join(clash, ", "), folder)
-		}
+		sort.Strings(names)
+		return fmt.Errorf("fetch im: %s already in %s; nothing was written (--force replaces them)", strings.Join(names, ", "), folder)
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -136,23 +170,45 @@ func imFetch(dir string, force bool, out io.Writer) error {
 	if err := os.MkdirAll(folder, 0o755); err != nil {
 		return err
 	}
-	if force { // replace whatever the user has for these events, whatever the extension
-		for _, m := range imMap {
-			for f := findTrack(folder, m.Event); f != ""; f = findTrack(folder, m.Event) {
-				if err := os.Remove(f); err != nil {
-					return err
-				}
-			}
+	// all-or-nothing: move the old files into the stage, rename the new ones in, undo everything on a failure
+	old := filepath.Join(stage, "old")
+	if err := os.Mkdir(old, 0o755); err != nil {
+		return err
+	}
+	type mv struct{ from, to string }
+	var undo []mv
+	rollback := func() {
+		for i := len(undo) - 1; i >= 0; i-- {
+			os.Rename(undo[i].to, undo[i].from)
+		}
+	}
+	step := func(from, to string) error {
+		if err := os.Rename(from, to); err != nil {
+			rollback()
+			return err
+		}
+		undo = append(undo, mv{from, to})
+		return nil
+	}
+	for i, f := range existing {
+		if err := step(f, filepath.Join(old, fmt.Sprintf("%d-%s", i, filepath.Base(f)))); err != nil {
+			return err
+		}
+	}
+	names := []string{"LICENSE.txt"}
+	for _, m := range imMap {
+		names = append(names, m.File)
+	}
+	for _, n := range names {
+		if err := step(filepath.Join(stage, n), filepath.Join(folder, n)); err != nil {
+			return err
 		}
 	}
 	for _, m := range imMap {
-		if err := os.Rename(filepath.Join(stage, m.File), filepath.Join(folder, m.File)); err != nil {
-			return err
-		}
 		fmt.Fprintf(out, "ok   %s <- %s\n", m.File, strings.TrimPrefix(m.Entry, "package/"))
 	}
-	if err := os.Rename(filepath.Join(stage, "LICENSE.txt"), filepath.Join(folder, "LICENSE.txt")); err != nil {
-		return err
+	if len(existing) > 0 {
+		fmt.Fprintf(out, "replaced %d existing file(s)\n", len(existing))
 	}
 	rp := filepath.Join(folder, "README.txt")
 	if _, err := os.Stat(rp); err != nil || force {
@@ -162,4 +218,24 @@ func imFetch(dir string, force bool, out io.Writer) error {
 	}
 	fmt.Fprintln(out, "im ready: mw fanfare use im --event needs-you,done,failed,released,online (or mw fanfare use im for everything); mw fanfare test needs-you plays one")
 	return nil
+}
+
+// allTracks lists every audio file of a kind (any extension) in folder.
+func allTracks(folder, kind string) []string {
+	es, err := os.ReadDir(folder)
+	if err != nil {
+		return nil
+	}
+	var r []string
+	for _, e := range es {
+		n := e.Name()
+		if e.IsDir() || strings.HasPrefix(n, ".") {
+			continue
+		}
+		ext := strings.TrimPrefix(strings.ToLower(filepath.Ext(n)), ".")
+		if strings.EqualFold(strings.TrimSuffix(n, filepath.Ext(n)), kind) && audioExts[ext] {
+			r = append(r, filepath.Join(folder, n))
+		}
+	}
+	return r
 }
