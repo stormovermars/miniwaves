@@ -4,7 +4,7 @@ Release notes per version are in `releases/`. This file lists what is merged and
 
 ## Unreleased
 
-Everything below ships as 0.3.30 (see `releases/0.3.30.md`).
+Nothing yet. Released in 0.3.30 (see `releases/0.3.30.md`):
 
 - **STR-033:** `mw update` and `mw update --check` exit 0 when already up to date (no more exit 2); `--check --exit-code` exits 10 when an update is available. `mw update --notes [FROM..TO]` prints release notes. `releases/TEMPLATE.md` plus enforcement in `scripts/check-release.sh` (0.3.30+). `mw help agents` (same text as the mw skill, test-checked). The fanfare events are documented with when to fire each.
 - **Sound schedule:** `fanfare.schedule` = `work-hours` (default), `do-not-disturb`, `always`, `custom`; `fanfare.custom` rules; `fanfare.lunch` (default 12:00-13:00, quiet on workdays under work-hours); `fanfare.quiet` takes days and times and defaults to `22:00-08:00` (an explicit `fanfare.quiet` without a schedule behaves as do-not-disturb). Per-region default hours and lunch from an embedded table (`scripts/gen_work_hours.py`).
