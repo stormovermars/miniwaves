@@ -472,7 +472,7 @@ func TestLeaveVideoDarwinChain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, w := range []string{"autoplay", "muted", "background:#000", `src="` + (&url.URL{Scheme: "file", Path: filepath.Join(leaveDir(), "man.mov")}).String() + `"`} {
+	for _, w := range []string{"autoplay", "muted", "background:#000", `src="` + (&url.URL{Scheme: "file", Path: filepath.ToSlash(filepath.Join(leaveDir(), "man.mov"))}).String() + `"`} {
 		if !strings.Contains(string(b), w) {
 			t.Fatalf("page lacks %q: %s", w, b)
 		}
