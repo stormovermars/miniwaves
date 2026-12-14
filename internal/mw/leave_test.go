@@ -110,7 +110,7 @@ func TestLeaveAssign(t *testing.T) {
 func leaveEnv(t *testing.T) (calls *[]string, errBuf *bytes.Buffer) {
 	t.Helper()
 	d := t.TempDir()
-	oldDir, oldState, oa, oo, os_, oe := leaveDir, leaveStatePath, leavePlayAudio, leaveOpen, leaveSay, leaveErr
+	oldDir, oldState, oa, oo, os_, oe, og, oh, ov := leaveDir, leaveStatePath, leavePlayAudio, leaveOpen, leaveSay, leaveErr, leaveGOOS, leaveHasVLC, leaveVLC
 	leaveDir = func() string { return filepath.Join(d, "media") }
 	leaveStatePath = func() string { return filepath.Join(d, "state.json") }
 	var cs []string
@@ -119,8 +119,11 @@ func leaveEnv(t *testing.T) (calls *[]string, errBuf *bytes.Buffer) {
 	leaveOpen = func(f string) error { cs = append(cs, "open:"+f); return nil }
 	leaveSay = func(l string) error { cs = append(cs, "say"); return nil }
 	leaveErr = buf
+	leaveGOOS, leaveHasVLC = "linux", func() bool { return false } // nothing real is launched
+	leaveVLC = func(string) error { return errors.New("VLC must not run in tests") }
 	t.Cleanup(func() {
 		leaveDir, leaveStatePath, leavePlayAudio, leaveOpen, leaveSay, leaveErr = oldDir, oldState, oa, oo, os_, oe
+		leaveGOOS, leaveHasVLC, leaveVLC = og, oh, ov
 	})
 	return &cs, buf
 }
@@ -439,5 +442,80 @@ func TestLeaveNowClockBackAndQuiet(t *testing.T) {
 	log := readLeaveState().NowLog
 	if len(*calls) != 2 || !strings.Contains(out.String(), "quiet") || log[len(log)-1].Outcome != "quiet" {
 		t.Fatalf("quiet: %v %s %+v", *calls, out.String(), log)
+	}
+}
+
+func TestLeaveVideoDarwinChain(t *testing.T) {
+	calls, buf := leaveEnv(t)
+	putMedia(t, "man.mov", "man.m4a")
+	s := leaveSettings{Pick: "man"}
+	zero := func(int) int { return 0 }
+	leaveGOOS = "darwin"
+	leaveVLC = func(f string) error { *calls = append(*calls, "vlc:"+filepath.Base(f)); return nil }
+
+	leaveHasVLC = func() bool { return true }
+	if m := leaveCue(s, "video", zero); m != "video" || strings.Join(*calls, ",") != "vlc:man.mov" {
+		t.Fatalf("vlc present: %s %v", m, *calls)
+	}
+
+	// No VLC: page written, opened, soundtrack played.
+	*calls = nil
+	leaveHasVLC = func() bool { return false }
+	page := filepath.Join(leaveDir(), "leave-play.html")
+	if m := leaveCue(s, "video", zero); m != "video" || strings.Join(*calls, ",") != "open:"+page+",audio:man.m4a" {
+		t.Fatalf("no vlc: %s %v", m, *calls)
+	}
+	b, err := os.ReadFile(page)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"autoplay", "muted", "background:#000", `src="` + (&url.URL{Scheme: "file", Path: filepath.Join(leaveDir(), "man.mov")}).String() + `"`} {
+		if !strings.Contains(string(b), w) {
+			t.Fatalf("page lacks %q: %s", w, b)
+		}
+	}
+
+	// VLC fails: same browser path.
+	*calls = nil
+	leaveHasVLC = func() bool { return true }
+	leaveVLC = func(string) error { return errors.New("launch failed") }
+	if m := leaveCue(s, "video", zero); m != "video" || strings.Join(*calls, ",") != "open:"+page+",audio:man.m4a" {
+		t.Fatalf("vlc fails: %s %v", m, *calls)
+	}
+
+	// Soundtrack missing: the page still opens.
+	*calls = nil
+	leaveHasVLC = func() bool { return false }
+	os.Remove(filepath.Join(leaveDir(), "man.m4a"))
+	if m := leaveCue(s, "video", zero); m != "video" || strings.Join(*calls, ",") != "open:"+page {
+		t.Fatalf("no audio: %s %v", m, *calls)
+	}
+
+	// open fails: say.
+	*calls = nil
+	buf.Reset()
+	leaveOpen = func(string) error { return errors.New("no handler") }
+	if m := leaveCue(s, "video", zero); m != "say" || strings.Join(*calls, ",") != "say" {
+		t.Fatalf("open fails: %s %v", m, *calls)
+	}
+}
+
+func TestLeavePageEscapes(t *testing.T) {
+	p := leavePage(`/tmp/a b/"x"&<y>.mov`)
+	if strings.Contains(p, `"x"`) || strings.Contains(p, "<y>") || !strings.Contains(p, "a%20b") || !strings.Contains(p, "&amp;") {
+		t.Fatal(p)
+	}
+}
+
+func TestLeaveVideoNonDarwinSkipsVLC(t *testing.T) {
+	calls, _ := leaveEnv(t)
+	putMedia(t, "man.mov", "man.m4a")
+	leaveHasVLC = func() bool { t.Fatal("VLC probed off macOS"); return true }
+	for _, g := range []string{"linux", "windows"} {
+		*calls = nil
+		leaveGOOS = g
+		if m := leaveCue(leaveSettings{Pick: "man"}, "video", func(int) int { return 0 }); m != "video" || len(*calls) != 1 || !strings.HasPrefix((*calls)[0], "open:") {
+			t.Fatalf("%s: %s %v", g, m, *calls)
+		}
 	}
 }

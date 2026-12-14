@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"math/rand"
 	"net/url"
@@ -409,6 +410,30 @@ var (
 		}
 		return nil
 	}
+	// leaveGOOS is the OS the video path is chosen for (tests set it).
+	leaveGOOS = runtime.GOOS
+	// leaveHasVLC reports whether VLC is installed (macOS): the usual app folders, else LaunchServices.
+	leaveHasVLC = func() bool {
+		home, _ := os.UserHomeDir()
+		for _, p := range []string{"/Applications/VLC.app", filepath.Join(home, "Applications", "VLC.app")} {
+			if st, err := os.Stat(p); err == nil && st.IsDir() {
+				return true
+			}
+		}
+		if _, err := lookPath("open"); err != nil {
+			return false
+		}
+		return exec.Command("open", "-Ra", "VLC").Run() == nil
+	}
+	// leaveVLC plays a file in VLC (macOS). VLC starts playing on open; --play-and-exit quits it at the end.
+	// -n gives a new instance so the arguments reach VLC even when one is already running.
+	leaveVLC = func(file string) error {
+		out, err := exec.Command("open", "-n", "-a", "VLC", "--args", "--play-and-exit", file).CombinedOutput()
+		if err != nil {
+			return fmt.Errorf("open -a VLC: %v %s", err, strings.TrimSpace(string(out)))
+		}
+		return nil
+	}
 	leaveSay = func(line string) error {
 		if _, err := lookPath("say"); err != nil {
 			return err
@@ -418,6 +443,46 @@ var (
 	}
 	leaveErr io.Writer = os.Stderr
 )
+
+// leavePlayVideo opens a goodbye video (v) with its soundtrack (a, may be empty). The default MP4 app on macOS
+// (QuickTime Player) opens it paused, so on macOS: VLC when installed (it plays on open); else a tiny page with a
+// muted autoplay <video> in the default browser while the soundtrack plays through the audio player; else (and on
+// other systems) the default opener.
+func leavePlayVideo(v, a string) error {
+	if leaveGOOS != "darwin" {
+		return leaveOpen(v)
+	}
+	if leaveHasVLC() {
+		err := leaveVLC(v)
+		if err == nil {
+			return nil
+		}
+		fmt.Fprintln(leaveErr, "mw: leave:", err)
+	}
+	page := filepath.Join(filepath.Dir(v), "leave-play.html")
+	if err := os.WriteFile(page, []byte(leavePage(v)), 0o644); err != nil {
+		return err
+	}
+	if err := leaveOpen(page); err != nil {
+		return err
+	}
+	if a != "" {
+		if err := leavePlayAudio(a); err != nil {
+			fmt.Fprintln(leaveErr, "mw: leave:", err)
+		}
+	}
+	return nil
+}
+
+// leavePage is a full-window black page that autoplays the (muted, as browsers require) video.
+func leavePage(video string) string {
+	src := html.EscapeString((&url.URL{Scheme: "file", Path: filepath.ToSlash(video)}).String())
+	return `<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>mw leave</title>
+<style>html,body{margin:0;height:100%;background:#000}video{width:100%;height:100%;object-fit:contain}</style></head>
+<body><video src="` + src + `" autoplay muted playsinline></video></body></html>
+`
+}
 
 func leaveLine(rnd func(int) int) string { return leaveLines[rnd(len(leaveLines))] }
 
@@ -478,8 +543,8 @@ func leaveCue(s leaveSettings, mode string, rnd func(int) int) string {
 		if n == "" {
 			return spoken("no media yet; mw leave fetch downloads them (or mw leave import DIR)")
 		}
-		v, _ := leaveMedia(n)
-		if err := leaveOpen(v); err != nil {
+		v, a := leaveMedia(n)
+		if err := leavePlayVideo(v, a); err != nil {
 			note(err)
 			return spoken("")
 		}
