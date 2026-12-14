@@ -412,26 +412,33 @@ var (
 	}
 	// leaveGOOS is the OS the video path is chosen for (tests set it).
 	leaveGOOS = runtime.GOOS
-	// leaveHasVLC reports whether VLC is installed (macOS): the usual app folders, else LaunchServices.
-	leaveHasVLC = func() bool {
+	// leaveVLCBin is the VLC executable inside an installed VLC.app (macOS), or "".
+	leaveVLCBin = func() string {
 		home, _ := os.UserHomeDir()
-		for _, p := range []string{"/Applications/VLC.app", filepath.Join(home, "Applications", "VLC.app")} {
-			if st, err := os.Stat(p); err == nil && st.IsDir() {
-				return true
+		for _, app := range []string{"/Applications/VLC.app", filepath.Join(home, "Applications", "VLC.app")} {
+			bin := filepath.Join(app, "Contents", "MacOS", "VLC")
+			if st, err := os.Stat(bin); err == nil && !st.IsDir() {
+				return bin
 			}
 		}
-		if _, err := lookPath("open"); err != nil {
-			return false
-		}
-		return exec.Command("open", "-Ra", "VLC").Run() == nil
+		return ""
 	}
-	// leaveVLC plays a file in VLC (macOS). VLC starts playing on open; --play-and-exit quits it at the end.
-	// -n gives a new instance so the arguments reach VLC even when one is already running.
+	// leaveHasVLC reports whether VLC is installed.
+	leaveHasVLC = func() bool { return leaveVLCBin() != "" }
+	// leaveVLC plays a file in VLC. VLC plays on open and --play-and-exit quits it at the end. It starts through
+	// fanfare's detached player and pid record: a newer cue (or clip) stops it, and mw fanfare stop does too.
 	leaveVLC = func(file string) error {
-		out, err := exec.Command("open", "-n", "-a", "VLC", "--args", "--play-and-exit", file).CombinedOutput()
-		if err != nil {
-			return fmt.Errorf("open -a VLC: %v %s", err, strings.TrimSpace(string(out)))
+		bin := leaveVLCBin()
+		if bin == "" {
+			return errors.New("VLC not found")
 		}
+		dir := leaveDir()
+		stopPlayers(dir)
+		pid, err := startDetached(bin, []string{"--play-and-exit", file}, nil)
+		if err != nil {
+			return err
+		}
+		recordPlayer(dir, pid, "milestone")
 		return nil
 	}
 	leaveSay = func(line string) error {
@@ -445,26 +452,27 @@ var (
 )
 
 // leavePlayVideo opens a goodbye video (v) with its soundtrack (a, may be empty). The default MP4 app on macOS
-// (QuickTime Player) opens it paused, so on macOS: VLC when installed (it plays on open); else a tiny page with a
-// muted autoplay <video> in the default browser while the soundtrack plays through the audio player; else (and on
-// other systems) the default opener.
+// (QuickTime Player) opens it paused, so on macOS: VLC when installed (it plays on open; a launch error is noted
+// and never retried elsewhere, so nothing plays twice); else a tiny page with a muted autoplay <video> in the
+// default browser while the soundtrack plays through the audio player. On other systems the default opener.
+// The error is returned only when the cue could not be started at all (the caller then speaks the line).
 func leavePlayVideo(v, a string) error {
 	if leaveGOOS != "darwin" {
 		return leaveOpen(v)
 	}
 	if leaveHasVLC() {
-		err := leaveVLC(v)
-		if err == nil {
-			return nil
+		if err := leaveVLC(v); err != nil {
+			fmt.Fprintln(leaveErr, "mw: leave:", err)
 		}
-		fmt.Fprintln(leaveErr, "mw: leave:", err)
+		return nil
 	}
 	page := filepath.Join(filepath.Dir(v), "leave-play.html")
 	if err := os.WriteFile(page, []byte(leavePage(v)), 0o644); err != nil {
 		return err
 	}
-	if err := leaveOpen(page); err != nil {
-		return err
+	if err := leaveOpen(page); err != nil { // ambiguous (the browser may have started): note, do not speak
+		fmt.Fprintln(leaveErr, "mw: leave:", err)
+		return nil
 	}
 	if a != "" {
 		if err := leavePlayAudio(a); err != nil {

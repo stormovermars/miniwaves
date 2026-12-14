@@ -134,3 +134,7 @@ No schema change (still 9), no migration step. Sounds now follow `fanfare.schedu
 ## 0.3.31
 
 No schema change (still 9), no migration step.
+
+## 0.3.32
+
+No schema change (still 9), no migration step.

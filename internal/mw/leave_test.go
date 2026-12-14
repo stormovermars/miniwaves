@@ -5,7 +5,10 @@ import (
 	"errors"
 	"net/url"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -475,12 +478,13 @@ func TestLeaveVideoDarwinChain(t *testing.T) {
 		}
 	}
 
-	// VLC fails: same browser path.
+	// VLC installed but its launch fails: noted, nothing else plays (it may have started).
 	*calls = nil
+	buf.Reset()
 	leaveHasVLC = func() bool { return true }
 	leaveVLC = func(string) error { return errors.New("launch failed") }
-	if m := leaveCue(s, "video", zero); m != "video" || strings.Join(*calls, ",") != "open:"+page+",audio:man.m4a" {
-		t.Fatalf("vlc fails: %s %v", m, *calls)
+	if m := leaveCue(s, "video", zero); m != "video" || len(*calls) != 0 || !strings.Contains(buf.String(), "launch failed") {
+		t.Fatalf("vlc fails: %s %v %q", m, *calls, buf.String())
 	}
 
 	// Soundtrack missing: the page still opens.
@@ -491,12 +495,58 @@ func TestLeaveVideoDarwinChain(t *testing.T) {
 		t.Fatalf("no audio: %s %v", m, *calls)
 	}
 
-	// open fails: say.
+	// open fails: noted, not spoken (ambiguous).
 	*calls = nil
 	buf.Reset()
 	leaveOpen = func(string) error { return errors.New("no handler") }
+	if m := leaveCue(s, "video", zero); m != "video" || len(*calls) != 0 || !strings.Contains(buf.String(), "no handler") {
+		t.Fatalf("open fails: %s %v %q", m, *calls, buf.String())
+	}
+
+	// The page cannot be written: say.
+	*calls = nil
+	os.Remove(page)
+	os.Mkdir(page, 0o755)
 	if m := leaveCue(s, "video", zero); m != "say" || strings.Join(*calls, ",") != "say" {
-		t.Fatalf("open fails: %s %v", m, *calls)
+		t.Fatalf("page unwritable: %s %v", m, *calls)
+	}
+}
+
+// A VLC cue goes through fanfare's player record: a newer cue stops the previous one, mw fanfare stop stops it.
+func TestLeaveVLCSingleRecordedPlayer(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell stub")
+	}
+	real := leaveVLC // before leaveEnv stubs it
+	oldBin := leaveVLCBin
+	leaveEnv(t)
+	t.Cleanup(func() { leaveVLCBin = oldBin })
+	bin := filepath.Join(t.TempDir(), "VLC")
+	os.WriteFile(bin, []byte("#!/bin/sh\nexec sleep 30\n"), 0o755)
+	leaveVLCBin = func() string { return bin }
+	os.MkdirAll(leaveDir(), 0o755)
+	t.Cleanup(func() { stopPlayers(leaveDir()) })
+	if err := real("x.mov"); err != nil {
+		t.Fatal(err)
+	}
+	first := readPlayers(leaveDir())
+	if len(first) != 1 {
+		t.Fatalf("records: %v", first)
+	}
+	if err := real("y.mov"); err != nil {
+		t.Fatal(err)
+	}
+	second := readPlayers(leaveDir())
+	if len(second) != 1 || second[0].PID == first[0].PID {
+		t.Fatalf("second cue must replace the first: %v %v", first, second)
+	}
+	time.Sleep(300 * time.Millisecond)
+	// killed (a zombie child of the test process counts as gone)
+	if st, _ := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(first[0].PID)).Output(); len(st) > 0 && st[0] != 'Z' {
+		t.Fatalf("first VLC still running: %q", st)
+	}
+	if n := stopPlayers(leaveDir()); n != 1 {
+		t.Fatalf("fanfare stop stopped %d", n)
 	}
 }
 
