@@ -563,6 +563,35 @@ func stopPlayers(dir string) int {
 	return n
 }
 
+// otherPlayerDirs are the player-record folders besides dir: the leave cue keeps its own (so a leave cue
+// never cuts off a fanfare finale), but fanfare stop and the playing count cover it.
+func playerDirs(dir string) []string {
+	dirs := []string{dir}
+	if l := leaveDir(); l != "" && l != dir {
+		dirs = append(dirs, l)
+	}
+	return dirs
+}
+
+// stopAllPlayers stops the fanfare players and the leave cue's player.
+func stopAllPlayers(dir string) int {
+	n := 0
+	for _, d := range playerDirs(dir) {
+		n += stopPlayers(d)
+	}
+	return n
+}
+
+// playingStateAll is playingState over the fanfare and leave records.
+func playingStateAll(dir string) (n int, finale bool) {
+	for _, d := range playerDirs(dir) {
+		k, f := playingState(d)
+		n += k
+		finale = finale || f
+	}
+	return n, finale
+}
+
 // ---- triggers ----
 
 type fanfareEvent struct{ kind string }
@@ -960,7 +989,7 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 		_, merr := os.Stat(filepath.Join(dir, manifestName))
 		eff, src := fanfareEffectiveSrc(w) // config stays the board's; enabled/use are what a play would do
 		if o["json"] == "true" {
-			playing, playingFinale := playingState(dir)
+			playing, playingFinale := playingStateAll(dir)
 			base := map[string]any{"playing": playing, "playing_finale": playingFinale, "config": c, "dir": dir, "ready": ready, "unplayable": unplayable, "incomplete": incomplete, "empty": empty, "manifest": merr == nil, "source": src}
 			if fanfareBoardSilencesUser(w) {
 				base["hint"] = fanfareBoardOffHint
@@ -1150,7 +1179,7 @@ func fanfareCommand(path string, w *Workspace, args []string) error {
 		if len(pos) != 0 {
 			return errors.New("usage: mw fanfare stop")
 		}
-		fmt.Printf("stopped %d player(s)\n", stopPlayers(dir))
+		fmt.Printf("stopped %d player(s)\n", stopAllPlayers(dir))
 		return nil
 	case "fetch":
 		if len(pos) == 1 && pos[0] == "im" {

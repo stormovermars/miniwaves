@@ -545,8 +545,26 @@ func TestLeaveVLCSingleRecordedPlayer(t *testing.T) {
 	if st, _ := exec.Command("ps", "-o", "stat=", "-p", strconv.Itoa(first[0].PID)).Output(); len(st) > 0 && st[0] != 'Z' {
 		t.Fatalf("first VLC still running: %q", st)
 	}
-	if n := stopPlayers(leaveDir()); n != 1 {
-		t.Fatalf("fanfare stop stopped %d", n)
+	inTempDir(t)
+	// the real command path: a fanfare player in the fanfare dir and the leave cue's player are both stopped
+	fdir := filepath.Join(t.TempDir(), "songs")
+	os.MkdirAll(fdir, 0o755)
+	t.Setenv("MW_FANFARE_PLAYER", bin)
+	if err := playFile(fdir, "/x/f.mp3", 5, 1); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { stopPlayers(fdir) })
+	runAll(t, []string{"init", "Ws"}, []string{"gate", "level", "trust", "--workspace", "--by", "t"}, []string{"fanfare", "set", "dir=" + fdir})
+	st := captureOutput(t, func() { runAll(t, []string{"fanfare", "--json"}) })
+	if !strings.Contains(st, `"playing": 2`) && !strings.Contains(st, `"playing":2`) {
+		t.Fatalf("playing count must cover both dirs: %s", st)
+	}
+	got := captureOutput(t, func() { runAll(t, []string{"fanfare", "stop"}) })
+	if !strings.Contains(got, "stopped 2 player(s)") {
+		t.Fatalf("fanfare stop: %q", got)
+	}
+	if len(readPlayers(fdir)) != 0 || len(readPlayers(leaveDir())) != 0 {
+		t.Fatal("records kept")
 	}
 }
 
