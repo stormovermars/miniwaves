@@ -4,7 +4,9 @@ Release notes per version are in `releases/`. This file lists what is merged and
 
 ## Unreleased
 
-Nothing yet. Released in 0.3.33 (see `releases/0.3.33.md`):
+Nothing yet. Released in 0.3.34 (see `releases/0.3.34.md`; it supersedes the 0.3.33 tag, which was never released):
+
+- Fixes a test that relied on a board in the home folder.
 
 - **STR-035:** `mw news --style bluf|rag|ppp` prints a short plain-language report with a red, amber or green mark per item (red: blocked or last event reject; amber: reopened, rejected or stalled; green: other active items and items done in the window). Formats `md|text|html|json`, `-o PATH`, `--since DATE|CURSOR`, `-A`, `-t`, `--job`, `--archived`. Optional item fields `plain` (`mw edit ID plain=TEXT|-`) and `outcome` (`mw done ID ... --says TEXT`, `mw edit ID outcome=`), `outcome` is cleared on reopen, reject and release; `plain` stays. USAGE has a "Reports for humans" section; `mw help agents` and the skill say when to set them.
 
