@@ -56,7 +56,7 @@ func ragBoard(t *testing.T) string {
 		case "beta":
 			tn.Items = []Item{
 				ragItem("TSK-001", "Cart | Android | Totals are rounded wrong", "ready", ragEv(-5*h, "created", ""), ragEv(-4*h, "ready", "")),
-				ragItem("TSK-002", "Search | iOS | Results load slowly", "done", ragEv(-6*h, "created", ""), ragEv(-3*h, "start", ""), ragEv(-2*h, "done", "profiled, 40% faster")),
+				ragItem("TSK-002", "Search | iOS | Results load slowly", "done", ragEv(-6*h, "created", ""), ragEv(-3*h, "start", ""), ragEv(-2*h, "done", "Profiled, 40% faster")),
 			}
 		case "old":
 			tn.Items = []Item{ragItem("TSK-001", "Legacy | Web | Old page broken", "blocked", ragEv(-90*h, "created", ""), ragEv(-80*h, "block", ""))}
@@ -248,12 +248,12 @@ func TestRagArchivedExcluded(t *testing.T) {
 		t.Fatalf("archived item or tenant listed without --archived:\n%s", def)
 	}
 	arch := ragOut(t, "--style", "rag", "--since", "2026-10-20", "-A", "--archived")
-	if !strings.Contains(arch, "profiled, 40% faster") || !strings.Contains(arch, "Old page broken") {
+	if !strings.Contains(arch, "Profiled, 40% faster") || !strings.Contains(arch, "Old page broken") {
 		t.Fatalf("--archived must include the archived item and tenant:\n%s", arch)
 	}
 	// a single tenant (-t) with --archived: its archive file only
 	one := ragOut(t, "--style", "rag", "--since", "2026-10-20", "-t", "beta", "--archived")
-	if !strings.Contains(one, "profiled, 40% faster") || strings.Contains(one, "Old page broken") || strings.Contains(one, "Checkout") {
+	if !strings.Contains(one, "Profiled, 40% faster") || strings.Contains(one, "Old page broken") || strings.Contains(one, "Checkout") {
 		t.Fatalf("-t beta --archived:\n%s", one)
 	}
 }
@@ -341,6 +341,7 @@ func TestNewsStyleBLUFLine(t *testing.T) {
 	}{
 		{nil, "Nothing to report."},
 		{[]newsRag{{Rag: ragGreen, Text: "a"}}, "All on track; 1 green."},
+		{[]newsRag{{Rag: ragGreen, Text: "a", Done: true}}, "All on track; 1 done."},
 		{[]newsRag{{Rag: ragRed, Text: "Alpha app crashes on launch"}, {Rag: ragGreen}, {Rag: ragGreen}}, "Needs a decision: 1 red: Alpha app crashes on launch."},
 		{[]newsRag{{Rag: ragAmber, Text: "Slow"}, {Rag: ragGreen}}, "On track with risks: 1 amber: Slow."},
 		{[]newsRag{{Rag: ragRed, Text: "A"}, {Rag: ragRed, Text: "B"}, {Rag: ragGreen}}, "Needs a decision: 2 red: A."},

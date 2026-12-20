@@ -7,4 +7,4 @@
 - 🟢 Cart: Totals are rounded wrong
 - 🟢 Shop: Add dark mode
 - 🟢 Shop: Show order history
-- 🟢 Done: Shop: Ship the new home page. live on all regions, checked by hand and by test run
+- 🟢 Done: Shop: Ship the new home page. Live on all regions, checked by hand and by test run

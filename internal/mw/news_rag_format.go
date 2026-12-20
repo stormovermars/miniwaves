@@ -21,6 +21,27 @@ const (
 
 var ragSecHeads = []struct{ key, head string }{{ragSecDone, "Done"}, {ragSecProblems, "Problems"}, {ragSecNext, "Next"}}
 
+// mdEscape makes user text safe in CommonMark: backslash before \\ * _ ` [ ], entities for < > &.
+func mdEscape(s string) string {
+	var b strings.Builder
+	for _, r := range s {
+		switch r {
+		case '\\', '*', '_', '`', '[', ']':
+			b.WriteByte('\\')
+			b.WriteRune(r)
+		case '<':
+			b.WriteString("&lt;")
+		case '>':
+			b.WriteString("&gt;")
+		case '&':
+			b.WriteString("&amp;")
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
 func ragSection(r newsRag) string {
 	switch {
 	case r.Done:
@@ -39,20 +60,42 @@ func ragSections(rag []newsRag) map[string][]newsRag {
 		s := ragSection(r)
 		g[s] = append(g[s], r)
 	}
-	sort.SliceStable(g[ragSecNext], func(i, j int) bool {
-		return g[ragSecNext][i].State == "doing" && g[ragSecNext][j].State != "doing"
-	})
+	// tenants do not interleave; inside one: red before amber, doing before ready, then the numeric id
+	rank := func(r newsRag) int {
+		if r.Rag == ragRed || (r.Rag == ragGreen && r.State == "doing") {
+			return 0
+		}
+		return 1 // amber; a ready item
+	}
+	for _, k := range []string{ragSecProblems, ragSecNext} {
+		l := g[k]
+		sort.SliceStable(l, func(i, j int) bool {
+			a, b := l[i], l[j]
+			if a.Tenant != b.Tenant {
+				return a.Tenant < b.Tenant
+			}
+			if rank(a) != rank(b) {
+				return rank(a) < rank(b)
+			}
+			return ragIDLess(a.ID, b.ID)
+		})
+	}
 	return g
 }
 
 // ragLine is the text of one line, the node tag included; style bluf and rag prefix a done line with "Done: ".
 func ragLine(r newsRag, doneLabel bool) string {
-	s := r.Text
+	return ragLineEsc(r, doneLabel, func(s string) string { return s })
+}
+
+// ragLineEsc is ragLine with esc applied to the user text and the node name (the brackets stay literal).
+func ragLineEsc(r newsRag, doneLabel bool, esc func(string) string) string {
+	s := esc(r.Text)
 	if r.Done && doneLabel {
 		s = "Done: " + s
 	}
 	if r.Node != "" {
-		s += " [" + r.Node + "]"
+		s += " [" + esc(r.Node) + "]"
 	}
 	return s
 }
@@ -151,7 +194,7 @@ func renderRag(m *newsModel, style, format string) (string, error) {
 		line := ragBLUF(m.Rag)
 		switch format {
 		case "md":
-			w("**%s**\n", line)
+			w("**%s**\n", mdEscape(line))
 		case "html":
 			w("<p><strong>%s</strong></p>\n", esc(line))
 		default:
@@ -161,7 +204,7 @@ func renderRag(m *newsModel, style, format string) (string, error) {
 	item := func(r newsRag, doneLabel bool) {
 		switch format {
 		case "md":
-			w("- %s %s\n", ragMarker[r.Rag], ragLine(r, doneLabel))
+			w("- %s %s\n", ragMarker[r.Rag], ragLineEsc(r, doneLabel, mdEscape))
 		case "html":
 			w("<li>%s %s</li>\n", ragMarker[r.Rag], esc(ragLine(r, doneLabel)))
 		default:

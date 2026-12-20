@@ -35,7 +35,7 @@ type newsRag struct {
 	Rag    string // red, amber or green
 	Done   bool   // a green line for an item done since the cursor
 	Text   string // plain-language line text, no "app | platform |" prefix
-	Node   string // the node that last touched the item, "?" when the board does not know
+	Node   string // the node that last touched the item, "" when the board does not know
 	State  string // the item's state: doing, ready, blocked or done
 }
 
@@ -133,6 +133,15 @@ func ragApp(t *Tenant, title string) (app, rest string) {
 	return app, strings.TrimSpace(title)
 }
 
+// ragUpper upper-cases the first letter, so a note reads as a sentence after the ". " join.
+func ragUpper(s string) string {
+	r := []rune(s)
+	if len(r) == 0 {
+		return s
+	}
+	return strings.ToUpper(string(r[0])) + string(r[1:])
+}
+
 func ragShort(s string) string {
 	s = strings.TrimSpace(s)
 	if s == "" || strings.ContainsAny(s, "\r\n") || len([]rune(s)) > ragTextMax {
@@ -172,15 +181,15 @@ func ragText(t *Tenant, it Item, multi bool, actions ...string) string {
 	for _, a := range actions {
 		if e, ok := lastEvent(it, a); ok {
 			if n := ragShort(e.Note); n != "" {
-				return line + ". " + ragNoteLabels[a] + n
+				return line + ". " + ragUpper(ragNoteLabels[a]+n)
 			}
 		}
 	}
 	if n := ragShort(it.Note); n != "" {
-		return line + ". " + n
+		return line + ". " + ragUpper(n)
 	}
 	if n := ragShort(it.Body); n != "" {
-		return line + ". " + n
+		return line + ". " + ragUpper(n)
 	}
 	return line
 }
@@ -308,26 +317,26 @@ func ragIDLess(a, b string) bool {
 
 // ragBLUF is the bottom-line sentence: the overall mood, the counts, the worst item.
 func ragBLUF(rag []newsRag) string {
-	var red, amber, green int
+	red, amber, green, done := ragCounts(rag)
 	var worst *newsRag
 	for i := range rag {
-		switch rag[i].Rag {
-		case ragRed:
-			red++
-		case ragAmber:
-			amber++
-		default:
-			green++
-		}
-		if worst == nil && rag[i].Rag != ragGreen {
+		if rag[i].Rag != ragGreen {
 			worst = &rag[i] // the list is sorted: the first red, else the first amber
+			break
 		}
 	}
 	switch {
 	case len(rag) == 0:
 		return "Nothing to report."
 	case worst == nil:
-		return fmt.Sprintf("All on track; %d green.", green)
+		var parts []string
+		if green > 0 {
+			parts = append(parts, fmt.Sprintf("%d green", green))
+		}
+		if done > 0 {
+			parts = append(parts, fmt.Sprintf("%d done", done))
+		}
+		return "All on track; " + strings.Join(parts, ", ") + "."
 	}
 	var counts []string
 	if red > 0 {
@@ -355,7 +364,7 @@ func newsStyleCommand(path string, w *Workspace, o map[string]string) error {
 	}
 	for _, k := range []string{"release", "force", "full", "width"} {
 		if o[k] != "" && o[k] != "false" {
-			return fmt.Errorf("--%s cannot be combined with --style (the style prints to stdout)", k)
+			return fmt.Errorf("--%s cannot be combined with --style (use -o PATH or stdout)", k)
 		}
 	}
 	if o["json"] == "true" {

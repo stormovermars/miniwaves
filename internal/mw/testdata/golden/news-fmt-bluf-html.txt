@@ -8,6 +8,6 @@
 <li>🟢 Cart: Totals are rounded wrong</li>
 <li>🟢 Shop: Add dark mode</li>
 <li>🟢 Shop: Show order history</li>
-<li>🟢 Done: Shop: Ship the new home page. live on all regions, checked by hand and by test run</li>
+<li>🟢 Done: Shop: Ship the new home page. Live on all regions, checked by hand and by test run</li>
 </ul>
 </article>

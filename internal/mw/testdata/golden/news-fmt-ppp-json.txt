@@ -13,7 +13,7 @@
       "id": "TSK-007",
       "rag": "green",
       "section": "done",
-      "text": "Shop: Ship the new home page. live on all regions, checked by hand and by test run",
+      "text": "Shop: Ship the new home page. Live on all regions, checked by hand and by test run",
       "node": "",
       "state": "done"
     },
@@ -54,15 +54,6 @@
       "state": "doing"
     },
     {
-      "tenant": "shop",
-      "id": "TSK-004",
-      "rag": "green",
-      "section": "next",
-      "text": "Shop: Add dark mode",
-      "node": "",
-      "state": "doing"
-    },
-    {
       "tenant": "beta",
       "id": "TSK-001",
       "rag": "green",
@@ -70,6 +61,15 @@
       "text": "Cart: Totals are rounded wrong",
       "node": "",
       "state": "ready"
+    },
+    {
+      "tenant": "shop",
+      "id": "TSK-004",
+      "rag": "green",
+      "section": "next",
+      "text": "Shop: Add dark mode",
+      "node": "",
+      "state": "doing"
     },
     {
       "tenant": "shop",

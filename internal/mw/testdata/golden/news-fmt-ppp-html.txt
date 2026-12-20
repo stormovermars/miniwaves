@@ -2,7 +2,7 @@
 <p><strong>Needs a decision: 2 red, 2 amber: Shop: Checkout crashes on launch.</strong></p>
 <h2>Done</h2>
 <ul>
-<li>🟢 Shop: Ship the new home page. live on all regions, checked by hand and by test run</li>
+<li>🟢 Shop: Ship the new home page. Live on all regions, checked by hand and by test run</li>
 </ul>
 <h2>Problems</h2>
 <ul>
@@ -13,8 +13,8 @@
 </ul>
 <h2>Next</h2>
 <ul>
-<li>🟢 Shop: Add dark mode</li>
 <li>🟢 Cart: Totals are rounded wrong</li>
+<li>🟢 Shop: Add dark mode</li>
 <li>🟢 Shop: Show order history</li>
 </ul>
 </article>
