@@ -4,7 +4,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -40,6 +42,7 @@ type newsRag struct {
 // edition); with true it is sinceT (a date) or, when doneKeys is set, the events a mw log cursor delivers.
 type ragOpts struct {
 	explicit bool
+	window   time.Time // done since this when not explicit: the latest release of the job, else 24h ago
 	sinceT   time.Time
 	doneKeys map[string]bool // tenant/item of the done events a cursor delivers; nil for a date
 	archived bool            // also read the archive files
@@ -69,6 +72,7 @@ func parseSinceDate(s string, loc *time.Location) (time.Time, bool) {
 // the news window.
 func ragSinceOpts(tenants []*Tenant, arg string, loc *time.Location) (*ragOpts, error) {
 	o := &ragOpts{now: ragNow()}
+	o.window = o.now.Add(-24 * time.Hour)
 	if strings.TrimSpace(arg) == "" {
 		return o, nil
 	}
@@ -94,11 +98,11 @@ func ragSinceOpts(tenants []*Tenant, arg string, loc *time.Location) (*ragOpts, 
 }
 
 // doneSince reports whether the item was done after the cursor.
-func (o *ragOpts) doneSince(tenant string, it Item, window time.Time) bool {
+func (o *ragOpts) doneSince(tenant string, it Item) bool {
 	if o.explicit && o.doneKeys != nil {
 		return o.doneKeys[tenant+"/"+it.ID]
 	}
-	since := window
+	since := o.window
 	if o.explicit {
 		since = o.sinceT
 	}
@@ -111,15 +115,20 @@ func (o *ragOpts) doneSince(tenant string, it Item, window time.Time) bool {
 
 var ragProseSep = " | "
 
-// ragTitle strips the "app | platform |" prefix of a title ("Alpha | iOS | Crash on launch" is "Crash on launch").
-func ragTitle(title string) string {
+// ragApp splits "App | platform | Title" into the app and the title; a title without that prefix keeps the
+// whole title and the tenant's name stands for the app.
+func ragApp(t *Tenant, title string) (app, rest string) {
 	parts := strings.Split(strings.TrimSpace(title), ragProseSep)
 	if len(parts) >= 3 {
-		if rest := strings.TrimSpace(strings.Join(parts[2:], ragProseSep)); rest != "" {
-			return rest
+		if rest = strings.TrimSpace(strings.Join(parts[2:], ragProseSep)); rest != "" {
+			return strings.TrimSpace(parts[0]), rest
 		}
 	}
-	return strings.TrimSpace(title)
+	app = t.Name
+	if app == "" {
+		app = t.Slug
+	}
+	return app, strings.TrimSpace(title)
 }
 
 func ragShort(s string) string {
@@ -130,63 +139,78 @@ func ragShort(s string) string {
 	return compactText(s, ragTextMax)
 }
 
-// ragText is the line text: a short state note (the block reason, the reject note, the done verification),
-// else a short item note or body, else the stripped title.
-func ragText(it Item, actions ...string) string {
+// ragNoteLabels name the event whose note is shown; "" shows the note as it is.
+var ragNoteLabels = map[string]string{"reject": "Sent back: ", "block": "Blocked: ", "reopen": "Reopened: ", "done": "", "start": ""}
+
+// ragText is one self-contained line: "App: title", then ". note" when a short note exists (the state
+// event's note, else the item's Note, else its Body).
+func ragText(t *Tenant, it Item, actions ...string) string {
+	app, title := ragApp(t, it.Title)
+	line := app + ": " + compactText(strings.TrimRight(title, ".!"), newsItemText)
 	for _, a := range actions {
 		if e, ok := lastEvent(it, a); ok {
-			if s := ragShort(e.Note); s != "" {
-				return s
+			if n := ragShort(e.Note); n != "" {
+				return line + ". " + ragNoteLabels[a] + n
 			}
 		}
 	}
-	if s := ragShort(it.Note); s != "" {
-		return s
+	if n := ragShort(it.Note); n != "" {
+		return line + ". " + n
 	}
-	if s := ragShort(it.Body); s != "" {
-		return s
+	if n := ragShort(it.Body); n != "" {
+		return line + ". " + n
 	}
-	return compactText(ragTitle(it.Title), newsItemText)
+	return line
+}
+
+// ragLastEvent is the last event that is activity: usage records and bookkeeping (cost, note, claims) are not.
+func ragLastEvent(it Item) (Event, bool) {
+	for i := len(it.Events) - 1; i >= 0; i-- {
+		switch it.Events[i].Action {
+		case "cost", "note", "claim", "unclaim":
+			continue
+		}
+		return it.Events[i], true
+	}
+	return Event{}, false
 }
 
 // ragOf classifies one item; ok is false for items that are not part of the list.
-func ragOf(t *Tenant, it Item, o *ragOpts, window time.Time) (r newsRag, ok bool) {
+func ragOf(t *Tenant, it Item, o *ragOpts) (r newsRag, ok bool) {
 	if it.Kind == "wave" || it.Status == "inbox" {
 		return r, false
 	}
 	r = newsRag{Tenant: t.Slug, ID: it.ID, Node: itemNode(t, it)}
-	if r.Node == "" {
-		r.Node = unknownNode
-	}
 	redo := 0
 	for _, e := range it.Events {
 		if e.Action == "reject" || e.Action == "reopen" {
 			redo++
 		}
 	}
-	lastReject := len(it.Events) > 0 && it.Events[len(it.Events)-1].Action == "reject"
+	last, _ := ragLastEvent(it)
+	lastReject := last.Action == "reject"
 	switch it.Status {
 	case "done":
-		if !o.doneSince(t.Slug, it, window) {
+		if !o.doneSince(t.Slug, it) {
 			return r, false
 		}
-		r.Rag, r.Done, r.Text = ragGreen, true, ragText(it, "done")
+		r.Rag, r.Done, r.Text = ragGreen, true, ragText(t, it, "done")
 		return r, true
 	case "blocked":
-		r.Rag, r.Text = ragRed, ragText(it, "block")
+		r.Rag, r.Text = ragRed, ragText(t, it, "block")
 	case "doing", "ready":
 		if it.Status == "ready" && (it.Kind == "prompt" || it.Kind == "story") {
 			return r, false
 		}
 		switch {
 		case lastReject:
-			r.Rag, r.Text = ragRed, ragText(it, "reject")
+			r.Rag, r.Text = ragRed, ragText(t, it, "reject")
 		case redo > 0:
-			r.Rag, r.Text = ragAmber, ragText(it, "reject", "reopen")
+			r.Rag, r.Text = ragAmber, ragText(t, it, "reject", "reopen")
 		case it.Status == "doing" && ragStalled(it, o.now):
-			r.Rag, r.Text = ragAmber, ragText(it, "start")
+			r.Rag, r.Text = ragAmber, ragText(t, it, "start")
 		default:
-			r.Rag, r.Text = ragGreen, ragText(it, "start")
+			r.Rag, r.Text = ragGreen, ragText(t, it, "start")
 		}
 	default:
 		return r, false
@@ -205,7 +229,7 @@ func ragStalled(it Item, now time.Time) bool {
 
 // buildRag derives the list for tenants (archive files too with o.archived), red first, then amber, then
 // green, each group by tenant and id.
-func buildRag(w *Workspace, tenants []*Tenant, o *ragOpts, window time.Time) []newsRag {
+func buildRag(w *Workspace, tenants []*Tenant, o *ragOpts) []newsRag {
 	var out []newsRag
 	for _, t := range tenants {
 		items := t.Items
@@ -217,7 +241,7 @@ func buildRag(w *Workspace, tenants []*Tenant, o *ragOpts, window time.Time) []n
 			}
 		}
 		for _, it := range items {
-			if r, ok := ragOf(t, it, o, window); ok {
+			if r, ok := ragOf(t, it, o); ok {
 				out = append(out, r)
 			}
 		}
@@ -231,9 +255,33 @@ func buildRag(w *Workspace, tenants []*Tenant, o *ragOpts, window time.Time) []n
 		if a.Tenant != b.Tenant {
 			return a.Tenant < b.Tenant
 		}
-		return a.ID < b.ID
+		return ragIDLess(a.ID, b.ID)
 	})
 	return out
+}
+
+// ragIDLess orders ids by prefix, then number (TSK-200 before TSK-1000).
+func ragIDLess(a, b string) bool {
+	split := func(id string) (string, int) {
+		i := strings.LastIndex(id, "-")
+		if i < 0 {
+			return id, -1
+		}
+		n, err := strconv.Atoi(id[i+1:])
+		if err != nil {
+			return id, -1
+		}
+		return id[:i], n
+	}
+	pa, na := split(a)
+	pb, nb := split(b)
+	if pa != pb {
+		return pa < pb
+	}
+	if na != nb {
+		return na < nb
+	}
+	return a < b
 }
 
 // ragBLUF is the bottom-line sentence: the overall mood, the counts, the worst item.
@@ -266,11 +314,11 @@ func ragBLUF(rag []newsRag) string {
 	if amber > 0 {
 		counts = append(counts, fmt.Sprintf("%d amber", amber))
 	}
-	mood := "Mostly on track"
-	if red*2 > len(rag) {
-		mood = "Off track"
+	text := strings.TrimRight(worst.Text, ".!")
+	if red > 0 {
+		return fmt.Sprintf("Needs a decision: %s: %s.", strings.Join(counts, ", "), text)
 	}
-	return fmt.Sprintf("%s; %s: %s.", mood, strings.Join(counts, ", "), strings.TrimRight(worst.Text, ".!"))
+	return fmt.Sprintf("On track with risks: %s: %s.", strings.Join(counts, ", "), text)
 }
 
 // renderRag draws the list: style bluf puts the BLUF line first, style rag is the list alone.
@@ -294,7 +342,11 @@ func renderRag(m *newsModel, style, format string) string {
 		if r.Done {
 			b.WriteString("Done: ")
 		}
-		fmt.Fprintf(&b, "%s [%s]\n", r.Text, r.Node)
+		b.WriteString(r.Text)
+		if r.Node != "" {
+			b.WriteString(" [" + r.Node + "]")
+		}
+		b.WriteString("\n")
 	}
 	return b.String()
 }
@@ -331,16 +383,52 @@ func newsStyleCommand(path string, w *Workspace, o map[string]string) error {
 		if _, ok := w.Jobs[o["job"]]; !ok {
 			return fmt.Errorf("job %s not found (mw jobs show)", o["job"])
 		}
-		tenants = newsJobTenants(w, o["job"])
+		for _, t := range shown(w, o) { // hidden tenants follow --archived here too, as with -A
+			if t.Job == o["job"] {
+				tenants = append(tenants, t)
+			}
+		}
 	default: // -A or nothing: every visible tenant (hidden ones only with --archived, as in mw log)
 		tenants = shown(w, o)
 	}
-	opts, err := ragSinceOpts(tenants, o["since"], time.Local)
+	archived := o["archived"] == "true"
+	feed := tenants // the events a cursor is read from: archived items too with --archived
+	if archived {
+		for _, t := range tenants {
+			if a, err := loadArchive(w.path, t.Slug); err == nil {
+				feed = append(append([]*Tenant(nil), feed...), &Tenant{Slug: t.Slug, Items: a.Items})
+			}
+		}
+	}
+	opts, err := ragSinceOpts(feed, o["since"], time.Local)
 	if err != nil {
 		return err
 	}
-	opts.archived = o["archived"] == "true"
+	opts.archived = archived
+	if !opts.explicit {
+		opts.window = ragWindow(path, w, o["job"], opts.now)
+	}
 	m := buildNewsModel(w, newsPart{title: w.Name, tenants: tenants}, nil, newsWindow{rag: opts})
 	fmt.Print(renderRag(m, style, format))
 	return nil
+}
+
+// ragWindow is the default "done since": the latest release of the job (the one --job names, else the only
+// job), as plain news takes it; without a release, the last 24 hours.
+func ragWindow(path string, w *Workspace, job string, now time.Time) time.Time {
+	if job == "" && len(w.Jobs) == 1 {
+		for id := range w.Jobs {
+			job = id
+		}
+	}
+	if job != "" {
+		if dir, err := newsReleaseDir(filepath.Dir(path), jobView(w, job)); err == nil && dir != "" {
+			if prev, _, _, _ := newsPreviousRelease(dir, false); prev != nil {
+				if t := parseTS(prev.Release.At); !t.IsZero() {
+					return t
+				}
+			}
+		}
+	}
+	return now.Add(-24 * time.Hour)
 }

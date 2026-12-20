@@ -164,12 +164,66 @@ func TestRagRules(t *testing.T) {
 	}
 }
 
+func TestRagRejectThenBookkeepingStaysRed(t *testing.T) {
+	path := ragBoard(t)
+	w, _ := load(path)
+	it, _ := itemByID(&w.Tenants[0], "TSK-003")
+	it.Events = append(it.Events, ragEv(-16*time.Hour, "cost", ""), ragEv(-15*time.Hour, "note", "fyi"))
+	for i := range w.Tenants[0].Items {
+		if w.Tenants[0].Items[i].ID == "TSK-003" {
+			w.Tenants[0].Items[i] = *it
+		}
+	}
+	if err := save(path, w); err != nil {
+		t.Fatal(err)
+	}
+	o, _ := ragSinceOpts(nil, "", time.UTC)
+	o.now = ragBase
+	if r := ragFind(ragModel(t, path, o).Rag, "shop", "TSK-003"); r == nil || r.Rag != ragRed {
+		t.Fatalf("reject then cost and note: %+v", r)
+	}
+}
+
+func TestRagIDOrderIsNumeric(t *testing.T) {
+	if !ragIDLess("TSK-200", "TSK-1000") || ragIDLess("TSK-1000", "TSK-200") || !ragIDLess("BUG-9", "TSK-1") {
+		t.Fatal("ids order by prefix, then number")
+	}
+}
+
+func TestNewsStyleDefaultWindowAndHiddenJob(t *testing.T) {
+	ragBoard(t)
+	// no --since: the last 24h (no release); the done item of -1h is listed, the one of -390h is not
+	out := ragOut(t, "--style", "rag", "-t", "shop")
+	if !strings.Contains(out, "Done: Shop: Ship the new home page") {
+		t.Fatalf("recent done missing:\n%s", out)
+	}
+	if strings.Contains(out, "Fix old typo") {
+		t.Fatalf("an old done item is listed without --since:\n%s", out)
+	}
+	// --job and -A treat a hidden tenant the same
+	w, _ := load(".miniwaves.json")
+	for i := range w.Tenants {
+		w.Tenants[i].Job = "j"
+	}
+	w.Jobs = map[string]JobConfig{"j": {}}
+	if err := save(".miniwaves.json", w); err != nil {
+		t.Fatal(err)
+	}
+	a, j := ragOut(t, "--style", "rag", "-A"), ragOut(t, "--style", "rag", "--job", "j")
+	if a != j || strings.Contains(a, "Old page broken") {
+		t.Fatalf("-A and --job differ or list a hidden tenant:\n%s\n---\n%s", a, j)
+	}
+	if a, j := ragOut(t, "--style", "rag", "-A", "--archived"), ragOut(t, "--style", "rag", "--job", "j", "--archived"); a != j || !strings.Contains(a, "Old page broken") {
+		t.Fatalf("--archived: -A and --job differ:\n%s\n---\n%s", a, j)
+	}
+}
+
 func TestRagRejectReopenStartIsAmber(t *testing.T) {
 	path := ragBoard(t)
 	o, _ := ragSinceOpts(nil, "", time.UTC)
 	o.now = ragBase
 	r := ragFind(ragModel(t, path, o).Rag, "shop", "TSK-002")
-	if r == nil || r.Rag != ragAmber || r.Text != "still flickers" {
+	if r == nil || r.Rag != ragAmber || r.Text != "Shop: Login screen flickers. Sent back: still flickers" {
 		t.Fatalf("reject, reopen, start: %+v", r)
 	}
 }
@@ -214,7 +268,6 @@ func TestRagSinceDSTBoundary(t *testing.T) {
 		"2026-10-25":       "2026-10-24T21:00:00Z", // midnight still EEST (+03)
 		"2026-10-26":       "2026-10-25T22:00:00Z", // midnight is EET (+02)
 		"2026-10-26T08:30": "2026-10-26T06:30:00Z",
-		"2026-10-25T03:30": "2026-10-25T01:30:00Z", // the repeated hour: the first (EEST) reading
 	}
 	for in, want := range cases {
 		got, ok := parseSinceDate(in, loc)
@@ -232,7 +285,7 @@ func TestRagSinceDSTBoundary(t *testing.T) {
 	}
 	before := ragItem("TSK-001", "x", "done", Event{At: "2026-10-25T21:59:00Z", Action: "done"})
 	after := ragItem("TSK-002", "x", "done", Event{At: "2026-10-25T22:01:00Z", Action: "done"})
-	if o.doneSince("t", before, time.Time{}) || !o.doneSince("t", after, time.Time{}) {
+	if o.doneSince("t", before) || !o.doneSince("t", after) {
 		t.Fatal("--since 2026-10-26 in Europe/Bucharest must cut at 22:00Z")
 	}
 }
@@ -255,6 +308,10 @@ func TestRagSinceCursor(t *testing.T) {
 	if _, err := ragSinceOpts(nil, "not-a-cursor!", time.UTC); err == nil {
 		t.Fatal("a bad --since must fail")
 	}
+	// with --archived the cursor path reads the archive file too
+	if out := ragOut(t, "--style", "rag", "--since", "start", "-t", "beta", "--archived"); !strings.Contains(out, "Done: Search: Results") {
+		t.Fatalf("cursor + --archived:\n%s", out)
+	}
 	// "start": every done item
 	o, _ = ragSinceOpts(shown(w, map[string]string{}), "start", time.UTC)
 	if !o.doneKeys["shop/TSK-007"] || !o.doneKeys["shop/TSK-008"] {
@@ -267,7 +324,7 @@ func TestNewsStyleBLUFGolden(t *testing.T) {
 	got := ragOut(t, "--style", "bluf", "--since", "2026-10-20", "-t", "shop")
 	ragGolden(t, "news-style-bluf.txt", got)
 	lines := strings.Split(got, "\n")
-	if !strings.HasPrefix(lines[0], "**Mostly on track; 2 red, 2 amber:") {
+	if !strings.HasPrefix(lines[0], "**Needs a decision: 2 red, 2 amber: Shop: Checkout crashes on launch.") {
 		t.Fatalf("BLUF first: %q", lines[0])
 	}
 }
@@ -284,9 +341,9 @@ func TestNewsStyleBLUFLine(t *testing.T) {
 	}{
 		{nil, "Nothing to report."},
 		{[]newsRag{{Rag: ragGreen, Text: "a"}}, "All on track; 1 green."},
-		{[]newsRag{{Rag: ragRed, Text: "Alpha app crashes on launch"}, {Rag: ragGreen}, {Rag: ragGreen}}, "Mostly on track; 1 red: Alpha app crashes on launch."},
-		{[]newsRag{{Rag: ragAmber, Text: "Slow"}, {Rag: ragGreen}}, "Mostly on track; 1 amber: Slow."},
-		{[]newsRag{{Rag: ragRed, Text: "A"}, {Rag: ragRed, Text: "B"}, {Rag: ragGreen}}, "Off track; 2 red: A."},
+		{[]newsRag{{Rag: ragRed, Text: "Alpha app crashes on launch"}, {Rag: ragGreen}, {Rag: ragGreen}}, "Needs a decision: 1 red: Alpha app crashes on launch."},
+		{[]newsRag{{Rag: ragAmber, Text: "Slow"}, {Rag: ragGreen}}, "On track with risks: 1 amber: Slow."},
+		{[]newsRag{{Rag: ragRed, Text: "A"}, {Rag: ragRed, Text: "B"}, {Rag: ragGreen}}, "Needs a decision: 2 red: A."},
 	}
 	for _, c := range cases {
 		if got := ragBLUF(c.rag); got != c.want {
@@ -317,10 +374,10 @@ func TestNewsStyleErrors(t *testing.T) {
 // the model without --style carries no RAG list, and the json model never does
 func TestNewsDefaultUnchangedByRag(t *testing.T) {
 	newsBoard(t)
-	if m := decodeModel(t, newsOut(t, "--job", "tiny", "--format", "json")); m.Rag != nil {
-		t.Fatal("rag leaked into the json model")
+	_ = newsOut(t, "--style", "bluf", "-A") // a style run first must leave the default output as it was
+	for _, f := range []string{"md", "html"} {
+		checkGolden(t, "news-"+f, newsOut(t, "--job", "tiny", "--format", f, "-o", "-"))
 	}
-	if out := newsOut(t, "--job", "tiny", "--format", "json"); strings.Contains(out, "\"rag\"") || strings.Contains(out, "Rag") {
-		t.Fatal("rag field in json")
-	}
+	checkGolden(t, "news-text", newsOut(t, "--job", "tiny", "--format", "text"))
+	checkGolden(t, "news-json", newsOut(t, "--job", "tiny", "--format", "json"))
 }

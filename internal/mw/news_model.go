@@ -1071,7 +1071,7 @@ func buildNewsModel(w *Workspace, p newsPart, metrics *newsMetrics, win newsWind
 	m.Release.Changes += changed
 	m.Summary = newsClean(p.summary, true)
 	if win.rag != nil {
-		m.Rag = buildRag(w, p.tenants, win.rag, since)
+		m.Rag = buildRag(w, p.tenants, win.rag)
 	}
 	newsGuardSize(m)
 	return m
