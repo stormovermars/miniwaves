@@ -53,6 +53,7 @@ All off until you turn them on. Details in [USAGE.md](USAGE.md).
 | News bulletin | `mw news --job ID` (`--format md\|html\|text\|json`) | don't run it |
 | News releases | `mw news --job ID --release [--force]` (numbered N.json/N.md/N.html in `news_releases`, compared with the last release; empty ones refused) | don't cut one |
 | News model | `mw news --job ID --format json [--tenant SLUG]` (version 1: now, happened, next, metrics, backlog, sprint, tenants) | don't run it |
+| Reports for humans (BLUF, RAG, PPP) | `mw news --style bluf\|rag\|ppp [-A] [--since DATE]` (`--format md\|text\|html\|json`; see "Reports for humans" in USAGE.md) | don't run it |
 | Tracker tickets (optional) | `mw jobs set ID tracker=jira tracker_url=URL`, `mw add ... --ticket KEY` | unset the key |
 | Job metrics | `mw jobs set ID metrics=PATH` (a `metrics.json` your tooling writes) | unset the key |
 | Coordinator kit (plan, news desk, build lock) | `mw init --kit coordinated --job ID` | delete the files it wrote |

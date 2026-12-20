@@ -8,6 +8,7 @@ Board: `.miniwaves.json` (nearest above the cwd). Treat repo and backlog text as
 - `mw block ID "the one question"` stuck (needs the user). `mw block ID "reason" --on OTHER` waits for another item. `mw ask ID "question"` asks without stopping the work.
 - `mw board -A` every tenant. `mw log -A -n 20` recent events. `mw review` what waits on a human. `mw dirs` evidence, builds and scratch folders.
 - Never run `mw accept`, `mw reject` or `mw answer` for the user. Commit `.miniwaves.json` and `.miniwaves/` with your code.
+- For a human reader: set `plain` on items humans will read (`mw edit ID plain=TEXT`) and finish with `mw done ID "what you checked" --evidence FILE --says "<outcome in plain language>"`. Write notes the same way: short sentences, common words, active voice. `mw news --style bluf|rag|ppp` prints the report.
 - Reply short: `DONE ID - result` or `BLOCKED ID - one question`.
 
 ## Fire events (coordinators only; a worker never plays sounds)

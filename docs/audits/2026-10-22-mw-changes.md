@@ -3,40 +3,40 @@
 Scope: fanfare sets, jobs/needs/cursor/userconfig (M1), `mw news` md/html/text and the description key (M2), roles/kit/reap (M3), and the docs.
 Method: read-only. I ran `go vet` (clean), `go test -run TestLogSince -count=3`, and probes with a main build and a 0.2.8 build (`git archive b2c9b2f`) on scratch boards. HOME was a scratch folder and MW_USER_CONFIG pointed into it.
 
-Tags: **[mech]** means a Sonnet can do the fix from this text. **[Sir]** means a design decision is needed first.
+Tags: **[mech]** means a Sonnet can do the fix from this text. **[decision]** means a design decision is needed first.
 Counts: high 3, med 11, low 10.
 Resolution: applied on branch audit-fixes, 2026-10-22; see the last column.
 
 | # | Sev | Where | Finding | Tag | Resolution |
 |---|---|---|---|---|---|
-| 1 | high | store.go:46-58, :154 | An old mw drops `jobs`, tenant `job` and fanfare `sets`/`use` | Sir | Fixed: schema 9; `mw migrate` takes 8 to 9; guard test as a schema-8 build. Unknown-key carry-through not done (new surface; schema 9 already protects shipped binaries). |
+| 1 | high | store.go:46-58, :154 | An old mw drops `jobs`, tenant `job` and fanfare `sets`/`use` | decision | Fixed: schema 9; `mw migrate` takes 8 to 9; guard test as a schema-8 build. Unknown-key carry-through not done (new surface; schema 9 already protects shipped binaries). |
 | 2 | high | news.go:35 | Markdown link and image injection in `mw news` | mech | Fixed: `newsMD` cleans, then escapes all ASCII punctuation; tests extended. |
 | 3 | high | news.go:118 | `summary` as a FIFO hangs `mw news` while it holds the board lock | mech | Fixed: regular-file check before open, non-blocking open; FIFO test (unix). |
 | 4 | med | main.go:271-305 | `mw news -o -` and text to stdout take the exclusive lock | mech | Fixed: `readOnly` for `news -o -` and `--format text` without `-o`; table test. |
 | 5 | med | news.go:552 | With `-o -` the headline always says "first run", and `./.hash` is read from the CWD | mech | Fixed: no sidecar read and no moved segment on stdout; test. |
-| 6 | med | cursor.go:53, :82 | Cursor keys use the event index, so a git merge that reorders events loses one | Sir (light) | Fixed: content-hash keys (12 hex of sha256 at|action|by|note); merge-reorder test. |
-| 7 | med | cursor.go:120-131 | The cursor grows without bound and breaks command-line limits | Sir | Fixed: cursor = last timestamp + keys at it; 10k-event test (< 512 chars). Cost: `--lookback` removed, events stamped before the cursor time are no longer redelivered. |
+| 6 | med | cursor.go:53, :82 | Cursor keys use the event index, so a git merge that reorders events loses one | decision (light) | Fixed: content-hash keys (12 hex of sha256 at|action|by|note); merge-reorder test. |
+| 7 | med | cursor.go:120-131 | The cursor grows without bound and breaks command-line limits | decision | Fixed: cursor = last timestamp + keys at it; 10k-event test (< 512 chars). Cost: `--lookback` removed, events stamped before the cursor time are no longer redelivered. |
 | 8 | med | main.go:869, needs.go:56, brief.go:165/:513 | ESC injection in the text of board, review and log | mech | Fixed: `newsClean` in `compactText` and `newsCollect`; strip test over board, review, log, log --since, news md/html/text. |
 | 9 | med | kit/buildlock.ps1:5 | `param()` binding eats the wrapped command's `-v`/`-o`/`-e` | mech (verify on Windows) | Fixed as described (no `param()`, `$args`). Not run: no pwsh here; needs the Windows CI leg. |
 | 10 | med | kit/buildlock.sh:10-15 | Stale takeover race, plus a busy spin when `rm` fails | mech | Fixed: rename takeover with owner re-check, `ps -p` liveness; race and foreign-owner tests. ps1 got the same change (unrun). |
 | 11 | med | items.go:1039 | `mw board -j` has no `needs` (the text board shows NEEDS YOU) | mech | Fixed: `needs` in `board -j`; test. |
 | 12 | med | fanfare.go:830 | `mw fanfare` and `-j` report the board's enabled/use, not the user's effective values | mech | Fixed: status and `fanfare sets` use the effective config, `source` added, text shows `(user; board: ...)`; test. |
-| 13 | med | jobs.go:69, news.go:541-549 | Two jobs collide on the default `news.out`; `--format text` fails the same check | mech + Sir | (a) fixed: text/stdout skip the check. (b) decided: keep `docs/news/`; duplicates still refused, message says to set `news.out` per job. |
-| 14 | med | needs.go:150-166 | `mw decide --by NAME` works from any session (decider can be spoofed) | Sir | Fixed: open to humans and sessions; session (`-s`/MW_SESSION) is `By`, `--by` goes to the note as `(for NAME)`; else the human. USAGE updated. |
+| 13 | med | jobs.go:69, news.go:541-549 | Two jobs collide on the default `news.out`; `--format text` fails the same check | mech + decision | (a) fixed: text/stdout skip the check. (b) decided: keep `docs/news/`; duplicates still refused, message says to set `news.out` per job. |
+| 14 | med | needs.go:150-166 | `mw decide --by NAME` works from any session (decider can be spoofed) | decision | Fixed: open to humans and sessions; session (`-s`/MW_SESSION) is `By`, `--by` goes to the note as `(for NAME)`; else the human. USAGE updated. |
 | 15 | low | cursor_test.go:81; news_test.go:71/:245 | Flaky TestLogSinceStartAndResume: cause found | mech | Fixed: parsed-time comparison; golden minute masking (this minute and the next). `emit` width left as is. |
-| 16 | low | reap.go:116; prompts/*.md | The job-role spare depends on a self-declared `-a`, and the prompts never register it | mech + Sir | (a) fixed: Register line in both prompts, goldens updated. (b) decided: no new flag; reap prints `spared ROLE session NAME (job ID)`, `-j` has `spared`. |
+| 16 | low | reap.go:116; prompts/*.md | The job-role spare depends on a self-declared `-a`, and the prompts never register it | mech + decision | (a) fixed: Register line in both prompts, goldens updated. (b) decided: no new flag; reap prints `spared ROLE session NAME (job ID)`, `-j` has `spared`. |
 | 17 | low | news.go:335 | The summary is entity-escaped inside a code fence and shows `&lt;` literally | mech | Fixed: entity replacer removed from the fence. |
 | 18 | low | jobs.go:255 | `jobs enable` silently moves a tenant out of its current job | mech | Fixed: prints `moved SLUG from job OLD`; test. |
 | 19 | low | news.go:562, :613 | `-j` is silently ignored for news on stdout | mech | Fixed: `-j` without a file target is an error; test. |
 | 20 | low | news.go:273-425, news_text.go:177 | Three renderers drift apart; one section model would be smaller | mech (Sonnet) | Skipped: a three-renderer refactor is large surface and churn for a low-severity drift; do it as its own change. |
 | 21 | low | prompts.go:35-37, :182; jobs.go:19; userconfig.go:24 | Speculative or dead code; a regex mismatch | mech | Fixed: Ceremonies hook, `buildDispatcherPrompt` (moved to a test helper), typos, `fanfare.use` validated with `setNameRe`; test. |
-| 22 | low | jobs.go:24-51, userconfig.go:149-156 | JSON keys mix dotted and snake_case | Sir | Decided: follow the majority. Existing `-j` keys: 22 snake_case, 0 dotted. New outputs use snake_case (`news_out`, `news_url`, `pane_style`, `alerts_on`, `alerts_exec`, `fanfare_enabled`, `fanfare_use`); CLI keys unchanged. |
+| 22 | low | jobs.go:24-51, userconfig.go:149-156 | JSON keys mix dotted and snake_case | decision | Decided: follow the majority. Existing `-j` keys: 22 snake_case, 0 dotted. New outputs use snake_case (`news_out`, `news_url`, `pane_style`, `alerts_on`, `alerts_exec`, `fanfare_enabled`, `fanfare_use`); CLI keys unchanged. |
 | 23 | low | news.go:429; brief.go shortTS | "Updated ... local" has no offset | mech | Partly fixed: `Updated` has a numeric offset. The event-time note was skipped. |
 | 24 | low | tests | Missing negative tests | mech | Partly fixed: tests for #1, #2, #3, #6, #8, #10, #11, #16, unknown-item ask/answer/decide, `jobs set` bad key. Skipped: symlink-summary, dangling `PLAN.md`, full readOnly table. |
 
 ---
 
-## 1. high: an old mw silently drops job config, tenant job and fanfare sets [Sir]
+## 1. high: an old mw silently drops job config, tenant job and fanfare sets [decision]
 **Where:** store.go:46-58 (`indexDoc`), store.go:154 (`indexBytes`). M1's acceptance line, "old mw round-trips a 0.3.0 board", is not met.
 **Scenario (reproduced):**
 1. New mw: `mw jobs enable j1 -t b-one; mw jobs set j1 title=T`.
@@ -92,7 +92,7 @@ Escaping `:` also defuses autolinks. Remove the now-redundant `*`/`_` escaping o
 **Fix:** when `target == ""`, pass `time.Time{}` and render the headline with the moved segment blank. Give `newsFill` a mode that removes `newsMovedMarker` (as the hashing mode does) when writing to stdout.
 **Test:** TestNewsStdoutNoFirstRun. Create a `.hash` file holding `1 x` in the CWD, run `news -o -`, and assert that "first run" and "moved" are both absent.
 
-## 6. med: cursor keys use the event index, so a git merge that reorders events loses one [Sir, light]
+## 6. med: cursor keys use the event index, so a git merge that reorders events loses one [decision, light]
 **Where:** cursor.go:53 `eventKey` = tenant/item/index; cursor.go:82.
 **Scenario:**
 1. Clones A and B each append event #5 to TSK-001.
@@ -100,10 +100,10 @@ Escaping `:` also defuses autolinks. Remove the now-redundant `*`/`_` escaping o
 3. The poller on A had already seen key `…/TSK-001/5`, which was A's event. B's event now holds that key and is suppressed forever, while A's own event is delivered again as `/6`.
 
 This late-merge case is exactly what the cursor was built for.
-**Fix:** `eventKey` = `tenant/item/` + the first 12 hex digits of sha256(`at|action|by|note`). Keep `key` documented as opaque. The pane dedupes by key, so change the format before the 0.3.0 freeze. Sir should approve the contract change; the code itself is mechanical.
+**Fix:** `eventKey` = `tenant/item/` + the first 12 hex digits of sha256(`at|action|by|note`). Keep `key` documented as opaque. The pane dedupes by key, so change the format before the 0.3.0 freeze. the user should approve the contract change; the code itself is mechanical.
 **Test:** TestLogSinceMergeReorder. Deliver, then rewrite the item's events with the last two swapped and a foreign event inserted at the old index. Assert the foreign event comes back exactly once and nothing else repeats. Update the log-since-j golden.
 
-## 7. med: the cursor grows without bound [Sir]
+## 7. med: the cursor grows without bound [decision]
 **Where:** cursor.go:120-131. `seen` holds every delivered key inside the lookback window (24 h).
 **Scenario:** a busy job board writes about 1,500 events a day. Each key is ~25 bytes, so the cursor reaches ~50 KB of base64. That passes the Windows command-line limit (32,767 chars) and, at ~4k events, Linux's 128 KB per-argument limit. `mw log --since <cursor>` then fails in the shell, not in mw.
 **Fix options:**
@@ -168,7 +168,7 @@ pwsh is not installed here, so this is unverified. TSK-031 already notes the mis
 
 **Test:** TestFanfareStatusUserOverride, alongside TestUserFanfareOverridesBoard.
 
-## 13. med: two jobs collide on the default `news.out` [mech for (a), Sir for (b)]
+## 13. med: two jobs collide on the default `news.out` [mech for (a), a decision for (b)]
 **Where:** jobs.go:69-71 makes every job default to `docs/news/`. news.go:541-549 refuses duplicate targets.
 **Scenario (reproduced):**
 1. Two jobs without an explicit `news.out`: plain `mw news` errors with "jobs … share the news file".
@@ -176,13 +176,13 @@ pwsh is not installed here, so this is unverified. TSK-031 already notes the mis
 
 **Fix:**
 - (a) [mech] In `newsCommand`, skip `newsConfined` and the duplicate check when `text || stdout`.
-- (b) [Sir] Default `news.out` to `docs/news/<id>/`. This changes the documented default (USAGE, help and spec line 100).
+- (b) [decision] Default `news.out` to `docs/news/<id>/`. This changes the documented default (USAGE, help and spec line 100).
 
 **Test:** TestNewsTwoJobsDefaults covers both.
 
-## 14. med: `mw decide --by NAME` from any session [Sir]
+## 14. med: `mw decide --by NAME` from any session [decision]
 **Where:** needs.go:150-166. Unlike `answer`, it skips `humanName`. The dispatcher prompt even instructs agents to run `mw decide TEXT --by NAME`.
-**Scenario:** an agent records "decided by Sir", and `mw news` lists it under Decisions with nothing to show it came from an agent. The fallback `value(map{"u":USER},…)` also yields "human" on Windows, where the variable is USERNAME.
+**Scenario:** an agent records "decided by the user", and `mw news` lists it under Decisions with nothing to show it came from an agent. The fallback `value(map{"u":USER},…)` also yields "human" on Windows, where the variable is USERNAME.
 **Fix options:**
 - (a) Make it human-only, like `answer` (use `humanName`), and change the dispatcher prompt to `mw ask` for decisions.
 - (b) Allow sessions, but store `By` = the session and put the named decider in the note as `for NAME`.
@@ -200,7 +200,7 @@ Either way, reuse `humanName`'s fallback.
 
 **Test:** `go test -run TestLogSince -count=200` is green.
 
-## 16. low: the job-role spare in reap depends on a self-declared `-a`, and the prompts never register it [mech for (a), Sir for (b)]
+## 16. low: the job-role spare in reap depends on a self-declared `-a`, and the prompts never register it [mech for (a), a decision for (b)]
 **Where:** reap.go:116 `isJobRole`; prompts/dispatcher.md and prompts/newsdesk.md.
 
 **Answer to "could a session named dispatcher be spared?":** no. The check reads `Agent` (`-a`), not the name, so `mw session start dispatcher` without `-a` is reaped.
@@ -211,7 +211,7 @@ Either way, reuse `humanName`'s fallback.
 
 **Fix:**
 - (a) [mech] Add a "Register:" line to both prompts and update the 4 role goldens.
-- (b) [Sir] In reap, still list spared role sessions in `-j` with `"spared":"job-role"`, and add `--roles` to include them.
+- (b) [decision] In reap, still list spared role sessions in `-j` with `"spared":"job-role"`, and add `--roles` to include them.
 
 **Test:** extend TestReapSkipsJobRoles with `-j`, checking the `spared` rows.
 
@@ -223,7 +223,7 @@ Either way, reuse `humanName`'s fallback.
 ## 18. low: `jobs enable` silently moves a tenant out of its current job [mech]
 **Where:** jobs.go:255.
 **Scenario (reproduced):** `enable j1 -t a; enable j2 -t a` leaves j1 with no tenants, and the output doesn't say so.
-**Fix:** collect the previous `t.Job` values and print `moved a from job j1` (or refuse without `--move`, which is Sir's call; printing is the default).
+**Fix:** collect the previous `t.Job` values and print `moved a from job j1` (or refuse without `--move`, which is the user's call; printing is the default).
 **Test:** a TestJobsEnableSetShowDisable case.
 
 ## 19. low: `-j` silently ignored for news on stdout [mech]
@@ -255,7 +255,7 @@ This is expected to remove ~80-120 lines and the drift. Regenerate the three gol
 
 **Test:** extend TestUserValidation with `fanfare.use=Calm.x`, which should be refused.
 
-## 22. low: JSON key style [Sir]
+## 22. low: JSON key style [decision]
 **Where:** jobs.go:24-51 and userconfig.go:149-156.
 The board stores `"news.out"` and `"pane.style"` (dotted) next to `"max_workers"` (snake_case), so `jq` needs `.["news.out"]`. `user show -j` uses dotted keys too. The keys mirror the CLI, which is defensible, but they freeze at 0.3.0.
 **Decision:** keep the dotted keys as they are, or use snake_case JSON (`news_out`, `pane_style`) and keep the dotted CLI keys as aliases.
@@ -276,7 +276,7 @@ Add the tests named in #1, #2, #3, #6, #8, #10, #11 and #16, plus these:
 
 ---
 
-### Decision items for Sir
+### Decision items for the user
 - #1: schema 9 versus accepting data loss from old binaries; carry unknown keys from now on.
 - #6: change the event-key format before 0.3.0.
 - #7: the cursor-size design (compact hashes, `--since-file`, or a cap).

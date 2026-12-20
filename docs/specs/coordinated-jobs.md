@@ -1,6 +1,6 @@
 # Coordinated jobs in mw: plan
 
-Draft 4.2, 2026-10-22: an audit against the built code (main ee82412), the tidewatch branch and the mw-jobs dev mod. It records the built status, decisions D1–D6 and 16 findings, listed at the end. Draft 4.1 added the mw news pane. Draft 3 had a second Opus audit with 20 findings, all resolved. Owner: Sir.
+Draft 4.2, 2026-10-22: an audit against the built code (main ee82412), the tidewatch branch and the mw-jobs dev mod. It records the built status, decisions D1–D6 and 16 findings, listed at the end. Draft 4.1 added the mw news pane. Draft 3 had a second Opus audit with 20 findings, all resolved. Owner: the user.
 
 ## Status (2026-10-22)
 
@@ -188,12 +188,12 @@ TSK-018 moved from WAV-006 to WAV-003 (M1). Notes on TSK-012, 017, 018 and 019 c
 ## Decisions (draft 4.2)
 
 - **D1, news is a tab.** It is a tab of the one tidewatch pane, opened with jobs and unfocused, because the pane API cannot make a separate panel.
-- **D2, the renderer (accepted by Sir 2026-10-22).** The pane gets news only from `mw news --job ID -o -`. `blocks` and the terminal draw `--format text` verbatim, and `normal` draws `--format md` with a small md→Svg renderer.
+- **D2, the renderer (accepted by the user 2026-10-22).** The pane gets news only from `mw news --job ID -o -`. `blocks` and the terminal draw `--format text` verbatim, and `normal` draws `--format md` with a small md→Svg renderer.
   - Options weighed:
     - (a) The prototype's own md renderer reading status.md in both styles. It duplicates layout and needs path handling and confinement in TypeScript.
     - (b) `--format text` for everything. It gives one renderer and a thin plugin, but it loses the sans scale and the clickable link rows of `normal`.
   - Chosen: (b) where the output is mono anyway, plus a renderer for `normal` only. The plugin reads no file, mw owns confinement, sanitising and layout, and both are tested on 3 OSes. The cost is one local mw run per job per refresh, within the 30 s timeout.
-  - If Sir wants strictly one renderer, `normal` news falls back to the same text output in mono.
+  - If the user wants strictly one renderer, `normal` news falls back to the same text output in mono.
 - **D3, ⧉.** See tidewatch → Security.
 - **D4, auto refresh.** It never expires.
 - **D5, release order.** See Releases.

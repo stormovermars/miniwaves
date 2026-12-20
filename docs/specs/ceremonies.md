@@ -56,7 +56,7 @@ Standup is not a separate ceremony: the news desk covers it, timed by the host (
 | C2 | `prompts/dispatcher.md` ceremonies section: triggers, dedupe, limits, triage, hotfix lane, release ask, hands-off-doing; active only for listed names (template variable) | prompt goldens with and without ceremonies |
 | C3 | `prompts/session.md` role blocks for `review`, `planner` and `spike`: output locations, at most one ask, screenshots only | prompt goldens per role |
 | C4 | USAGE/PROTOCOL: ceremonies section; which protocol steps need a human (`merge`, push, tag); prompts never from repo | docs review |
-| C5 | live trial on tiny-corpus: one wave review + one planning run, end to end | evidence in the WAV folder; Sir accepts |
+| C5 | live trial on tiny-corpus: one wave review + one planning run, end to end | evidence in the WAV folder; the user accepts |
 
 ## Audit log (draft 1 → 2)
 

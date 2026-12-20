@@ -22,7 +22,7 @@ Settle a design with the user in rounds. The questions and the answers live on t
 5. The answer is the user's, or the registered answerer session's (see below). Never run `mw answer`/`--accept` unless you are the registered answerer of the asking session; never pass `--by` for the user.
    - "ok" / yes: the user runs `mw answer ID --accept --by NAME`. That records one decide quoting the whole ask, then closes the round.
    - A partial answer: record one `mw decide "Q: answer" -p ID -s NAME` per question as the user said it, then the user answers with `mw answer`.
-   - Sir can overturn any decision later: `mw decide "..." -p ID --by NAME`, or reopen the item.
+   - the user can overturn any decision later: `mw decide "..." -p ID --by NAME`, or reopen the item.
 6. `mw done ID "settled" --no-evidence "decision round"`. This frees whatever was blocked on it. Ask the next frontier as the next round.
 
 ## When several sessions work together

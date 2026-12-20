@@ -1,6 +1,6 @@
 # One job model, two views: jobs = now, news = newsletter
 
-Draft 3, 2026-10-22 (Sir: "jobs should be the current work indicator, but news should be a newsletter of what happened and what is ongoing, what is next").
+Draft 3, 2026-10-22 (a person said: "jobs should be the current work indicator, but news should be a newsletter of what happened and what is ongoing, what is next").
 
 ## Review of what exists (why change)
 
@@ -17,12 +17,12 @@ mw builds **one model** per job: `mw news --job ID --format json`. Everything el
 |---|---|---|
 | Purpose | live work indicator: what is happening now, what needs me | newsletter: what happened, what is ongoing, what is next |
 | Time | now | one **release** covers (previous release, this release] |
-| Refresh | every poll | a release only when Sir asks; between releases, a live draft of the next one |
+| Refresh | every poll | a release only when the user asks; between releases, a live draft of the next one |
 | History | none (one "last change HH:MM" line) | every release kept, with prev/next in the pane |
 
 ### Releases (on request only)
 
-- A news **release** is cut only when Sir asks: with the **Release** button in the news pane (it asks first, then runs `mw news --job ID --release`), or by asking in chat. Nothing cuts a release automatically. The news desk tick never releases.
+- A news **release** is cut only when the user asks: with the **Release** button in the news pane (it asks first, then runs `mw news --job ID --release`), or by asking in chat. Nothing cuts a release automatically. The news desk tick never releases.
 - Release N compares against release N−1: what happened between them, the metric changes since then, and the milestones closed since then. Release 1 compares against the job's start.
 - Between releases, the news pane shows the **draft of the next release**: `mw news --job ID --format json` with no `--release`, covering everything since the last release. It is marked "Draft, not released", with "N changes since release M". The news desk tick only refreshes this draft (in `news.out`).
 - `--release` writes `RELEASE_DIR/N.json` (the model, frozen), renders `RELEASE_DIR/N.md` and `N.html`, and updates `RELEASE_DIR/latest`. `RELEASE_DIR` is the job key `news_releases`, defaulting to `<dir of news_out>/releases`. The job's own published page is the desk's business; mw writes releases only to RELEASE_DIR, and `news.out` always holds the draft.
@@ -82,7 +82,7 @@ mw builds **one model** per job: `mw news --job ID --format json`. Everything el
    - Past releases are read-only: the frozen N.json. Only the draft has the **Release** button (it asks first).
    - The ▦ jobs button stays.
 
-### Pane styles (Sir, 2026-10-22)
+### Pane styles (2026-10-22)
 
 Both panes keep their current look, which stays the default. The style control is one group in both panes, `N | ░ | = | A | K` (bold letters, centred, equal widths), and the choice is stored per pane:
 
@@ -98,7 +98,7 @@ Both panes keep their current look, which stays the default. The style control i
 - **Naming:** the earlier "board / J (Jira-like)" style is replaced by A and K. A stored `board` choice opens as `kanban`. "Jira" survives only as a tracker kind (below).
 - The news pane in normal and blocks style keeps today's look and gains the newsletter sections, the releases, the navigation and the Release button.
 
-### Look: an old gopher-style bulletin (Sir, 2026-10-22)
+### Look: an old gopher-style bulletin (2026-10-22)
 
 mw's text, md and html news, and the panes in gopher style, are plain-text bulletins in the style of a 1990s gopher hole.
 
@@ -125,12 +125,12 @@ mw's text, md and html news, and the panes in gopher style, are plain-text bulle
 ======================================================================
 ```
   In html each number in the footer links to that release. In the pane, ☰ and prev/next do the same.
-- **The published page stays as it is (Sir, 2026-10-22).** A job's own page at `news_url` (tiny: the claude.ai news page the news desk publishes) belongs to the desk and keeps its design. mw never replaces it, and the gopher look doesn't apply to it. The ↗ button keeps opening it. mw's own `--format html` is the bulletin, for jobs that have no page of their own.
+- **The published page stays as it is (2026-10-22).** A job's own page at `news_url` (tiny: the claude.ai news page the news desk publishes) belongs to the desk and keeps its design. mw never replaces it, and the gopher look doesn't apply to it. The ↗ button keeps opening it. mw's own `--format html` is the bulletin, for jobs that have no page of their own.
 - **The jobs pane is not a bulletin.** It keeps its live dashboard look.
 
-### Tabloid edition (Sir, 2026-10-25, TSK-074)
+### Tabloid edition (2026-10-25, TSK-074)
 
-The md and html renderings are a tabloid edition, not the bulletin: "a tabloid-like summary of what happened since the last tabloid published; show published proof if the user should see it; also what is planned or queued, in short. `mw jobs` is about what is running now." The window is the existing one (since the latest release, so the draft is edition N+1). Model change: items in `happened.done` and `now.review` carry `proof` (`[{path, image}]`, absolute slash paths of the evidence files, images first, at most 4; absent without evidence). Release counts and other fields are unchanged, and `text` and `json` keep their shape. Lead story priority: release work done (title mentions release or shipped), milestone closed, tenant with the most items done, item that needs Sir, a count of what else happened. Proof is shown for review items, release work and done items with image evidence, at most 6 images. See USAGE.md "News".
+The md and html renderings are a tabloid edition, not the bulletin: "a tabloid-like summary of what happened since the last tabloid published; show published proof if the user should see it; also what is planned or queued, in short. `mw jobs` is about what is running now." The window is the existing one (since the latest release, so the draft is edition N+1). Model change: items in `happened.done` and `now.review` carry `proof` (`[{path, image}]`, absolute slash paths of the evidence files, images first, at most 4; absent without evidence). Release counts and other fields are unchanged, and `text` and `json` keep their shape. Lead story priority: release work done (title mentions release or shipped), milestone closed, tenant with the most items done, item that needs the user, a count of what else happened. Proof is shown for review items, release work and done items with image evidence, at most 6 images. See USAGE.md "News".
 
 ### Alerts
 
@@ -162,7 +162,7 @@ A plain-language report to stdout, or to `-o PATH` (`-o -` is stdout). `--releas
 
 `green` counts active green items only; `done` counts items done since the cursor (rag green, section done). `items` is in printed order (red, amber, green; or Done, Problems, Next for ppp); `node` is "" when unknown; `items` is `[]` when empty.
 
-## Tracker tickets: Jira, Linear and similar tools (Sir, 2026-10-22)
+## Tracker tickets: Jira, Linear and similar tools (2026-10-22)
 
 An item can carry a ticket from the job's issue tracker. Wherever a ticket is shown, it is a real link.
 

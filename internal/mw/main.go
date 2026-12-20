@@ -511,7 +511,7 @@ func usage(topic string) error {
 Explain what miniwaves does and show the human and coding-assistant workflows.
 Works before initialization. Output is TOON by default; -j selects JSON.`,
 		"status": `mw status --explain [--plugins DIR]
-Explains the status line with live numbers for the nearest board, lists what needs Sir, shows the user settings and, with --plugins DIR
+Explains the status line with live numbers for the nearest board, lists what needs the user, shows the user settings and, with --plugins DIR
 (the folder holding the installed plugins), the plugin versions and every slash command's description. Read-only; the /mw-status command runs it.
 
 mw status --line [--link]
@@ -619,7 +619,7 @@ Change an item's acceptance (-c), body (-b) and/or parent (-p; "-" clears; kind 
 cycles are enforced, waves are not parents: use mw wave add). A session may set -c only while
 the acceptance is empty (drafting); changing a non-empty acceptance is humans only.
 node=NAME|any|- routes the row (see mw help node); cost=N|- sets an estimate in thousands of tokens.
-plain=TEXT|- sets a short human title that mw news --style bluf|rag prints instead of the derived one, as it is (no app prefix);
+plain=TEXT|- sets a short human title that mw news --style bluf|rag|ppp prints instead of the derived one (the app name goes in front when several tenants are listed);
 outcome=TEXT|- sets what a done row means for a human (mw done ID ... --says TEXT sets it too). "-" or an empty value clears either.`,
 		"node": `mw node set NAME
 mw node beat [working|idle|blocked|off] [--item ID] [-m TEXT] [--left PCT] [--resets TIME]

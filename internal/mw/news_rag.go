@@ -364,7 +364,7 @@ func newsStyleCommand(path string, w *Workspace, o map[string]string) error {
 	}
 	for _, k := range []string{"release", "force", "full", "width"} {
 		if o[k] != "" && o[k] != "false" {
-			return fmt.Errorf("--%s cannot be combined with --style (use -o PATH or stdout)", k)
+			return fmt.Errorf("--%s is not available with --style", k)
 		}
 	}
 	if o["json"] == "true" {
