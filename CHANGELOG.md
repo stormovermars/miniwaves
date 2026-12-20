@@ -4,7 +4,11 @@ Release notes per version are in `releases/`. This file lists what is merged and
 
 ## Unreleased
 
-Nothing yet. Released in 0.3.32 (see `releases/0.3.32.md`):
+Nothing yet. Released in 0.3.33 (see `releases/0.3.33.md`):
+
+- **STR-035:** `mw news --style bluf|rag|ppp` prints a short plain-language report with a red, amber or green mark per item (red: blocked or last event reject; amber: reopened, rejected or stalled; green: other active items and items done in the window). Formats `md|text|html|json`, `-o PATH`, `--since DATE|CURSOR`, `-A`, `-t`, `--job`, `--archived`. Optional item fields `plain` (`mw edit ID plain=TEXT|-`) and `outcome` (`mw done ID ... --says TEXT`, `mw edit ID outcome=`), `outcome` is cleared on reopen, reject and release; `plain` stays. USAGE has a "Reports for humans" section; `mw help agents` and the skill say when to set them.
+
+Released in 0.3.32 (see `releases/0.3.32.md`):
 
 - **`mw leave` video on macOS:** plays in VLC when installed (started like fanfare clips, so `mw fanfare stop` stops it), else as a muted autoplay video in the default browser (`leave-play.html` next to the media) with the soundtrack through `afplay`; QuickTime opened it paused. Linux and Windows unchanged.
 

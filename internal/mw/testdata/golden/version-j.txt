@@ -1,5 +1,5 @@
 {
-  "version": "0.3.32",
+  "version": "0.3.33",
   "schema": 9,
   "board_schema": 9,
   "board": "<DIR>/.miniwaves.json",

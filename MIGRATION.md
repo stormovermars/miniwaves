@@ -138,3 +138,7 @@ No schema change (still 9), no migration step.
 ## 0.3.32
 
 No schema change (still 9), no migration step.
+
+## 0.3.33
+
+No schema change (still 9), no migration step. Items may carry two new optional fields, `plain` and `outcome` (set with `mw edit ID plain=TEXT` and `mw done ID ... --says TEXT`). An older mw keeps the keys it does not know when it saves; the order of keys in a board file may change when a newer mw saves it.
