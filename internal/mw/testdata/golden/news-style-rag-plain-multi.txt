@@ -1,0 +1,8 @@
+🔴 Shop: Checkout crashes when the app opens [node-a]
+🔴 Shop: Receipt email is empty
+🟠 Shop: Login screen flickers. Sent back: still flickers [node-b]
+🟠 Shop: Migrate the settings page
+🟢 Cart: Beta totals are wrong
+🟢 Shop: Add dark mode
+🟢 Shop: Show order history
+🟢 Done: Shop: The new home page is live

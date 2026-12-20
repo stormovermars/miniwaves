@@ -134,7 +134,9 @@ func releaseOwner(w *Workspace, it *Item) {
 	}
 }
 
-func clearJudgement(it *Item) { it.Judged, it.JudgedBy, it.Evidence = "", "", nil }
+func clearJudgement(it *Item) {
+	it.Judged, it.JudgedBy, it.Evidence, it.Outcome = "", "", nil, ""
+}
 
 // ---- review ----
 

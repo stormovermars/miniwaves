@@ -46,6 +46,7 @@ type ragOpts struct {
 	sinceT   time.Time
 	doneKeys map[string]bool // tenant/item of the done events a cursor delivers; nil for a date
 	archived bool            // also read the archive files
+	multi    bool            // more than one tenant is listed: plain and outcome lines name the app
 	now      time.Time
 }
 
@@ -144,13 +145,25 @@ var ragNoteLabels = map[string]string{"reject": "Sent back: ", "block": "Blocked
 
 // ragText is one self-contained line: "App: title", then ". note" when a short note exists (the state
 // event's note, else the item's Note, else its Body).
-func ragText(t *Tenant, it Item, actions ...string) string {
+func ragText(t *Tenant, it Item, multi bool, actions ...string) string {
+	// withApp names the app in front of a plain or outcome text when several tenants are listed, unless the text already starts with it
+	withApp := func(s string) string {
+		s = compactText(strings.TrimRight(s, ".!"), newsItemText)
+		if !multi {
+			return s
+		}
+		app, _ := ragApp(t, it.Title)
+		if strings.HasPrefix(strings.ToLower(s), strings.ToLower(app)) {
+			return s
+		}
+		return app + ": " + s
+	}
 	if o := strings.TrimSpace(it.Outcome); o != "" && it.Status == "done" {
-		return compactText(strings.TrimRight(o, ".!"), newsItemText) // what the row meant, as written
+		return withApp(o) // what the row meant, as written
 	}
 	var line string
 	if p := strings.TrimSpace(it.Plain); p != "" {
-		line = compactText(strings.TrimRight(p, ".!"), newsItemText) // as written: no app prefix
+		line = withApp(p) // as written; the app only when several tenants are listed
 	} else {
 		app, title := ragApp(t, it.Title)
 		line = app + ": " + compactText(strings.TrimRight(title, ".!"), newsItemText)
@@ -202,23 +215,23 @@ func ragOf(t *Tenant, it Item, o *ragOpts) (r newsRag, ok bool) {
 		if !o.doneSince(t.Slug, it) {
 			return r, false
 		}
-		r.Rag, r.Done, r.Text = ragGreen, true, ragText(t, it, "done")
+		r.Rag, r.Done, r.Text = ragGreen, true, ragText(t, it, o.multi, "done")
 		return r, true
 	case "blocked":
-		r.Rag, r.Text = ragRed, ragText(t, it, "block")
+		r.Rag, r.Text = ragRed, ragText(t, it, o.multi, "block")
 	case "doing", "ready":
 		if it.Status == "ready" && (it.Kind == "prompt" || it.Kind == "story") {
 			return r, false
 		}
 		switch {
 		case lastReject:
-			r.Rag, r.Text = ragRed, ragText(t, it, "reject")
+			r.Rag, r.Text = ragRed, ragText(t, it, o.multi, "reject")
 		case redo > 0:
-			r.Rag, r.Text = ragAmber, ragText(t, it, "reject", "reopen")
+			r.Rag, r.Text = ragAmber, ragText(t, it, o.multi, "reject", "reopen")
 		case it.Status == "doing" && ragStalled(it, o.now):
-			r.Rag, r.Text = ragAmber, ragText(t, it, "start")
+			r.Rag, r.Text = ragAmber, ragText(t, it, o.multi, "start")
 		default:
-			r.Rag, r.Text = ragGreen, ragText(t, it, "start")
+			r.Rag, r.Text = ragGreen, ragText(t, it, o.multi, "start")
 		}
 	default:
 		return r, false
@@ -413,6 +426,7 @@ func newsStyleCommand(path string, w *Workspace, o map[string]string) error {
 		return err
 	}
 	opts.archived = archived
+	opts.multi = len(tenants) > 1
 	if !opts.explicit {
 		opts.window = ragWindow(path, w, o["job"], opts.now)
 	}

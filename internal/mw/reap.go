@@ -106,7 +106,7 @@ func releaseSession(w *Workspace, s *Session, note, by string) []string {
 	ids := []string{}
 	for _, it := range ownedDoing(w, s) {
 		it.Status, it.Assignee, it.Updated, it.Note, it.StartedOn = "ready", "", now, "", ""
-		it.Judged, it.JudgedBy, it.Evidence = "", "", nil
+		it.Judged, it.JudgedBy, it.Evidence, it.Outcome = "", "", nil, ""
 		it.Notes = append(it.Notes, now+" "+text)
 		emit(it, now, "ready", by, text)
 		ids = append(ids, it.ID)

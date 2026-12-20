@@ -856,9 +856,15 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 		it.Judged, it.JudgedBy, it.Evidence = "", "", nil
 		it.Outcome = "" // what a done row meant belongs to that close, not to the reopened row
 	}
+	says := ""
 	if to == "done" {
-		if says := strings.TrimSpace(o["says"]); says != "" {
+		if v, ok := o["says"]; ok { // --says TEXT sets, "-" or "" clears (as mw edit outcome=)
+			if says = strings.TrimSpace(v); says == "-" {
+				says = ""
+			}
 			it.Outcome = says
+		} else if outcomeStale(*it) {
+			it.Outcome = ""
 		}
 		it.By, it.JudgedBy, it.Evidence, it.Judged = actor, "", evidence, ""
 		if !judgeOn && it.Kind != "prompt" {
@@ -884,6 +890,9 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 	enote := ""
 	if command == "block" || command == "done" {
 		enote = it.Note
+		if says != "" {
+			enote += "; says: " + says
+		}
 	} else if command == "reopen" {
 		enote = o["message"]
 	}
@@ -1597,4 +1606,28 @@ func removeNewEvidence(dir string, before map[string]bool) {
 			_ = os.Remove(p)
 		}
 	}
+}
+
+// outcomeStale reports whether the row's outcome predates a state change: a reopen, reject, ready or start
+// event newer than the event that set the outcome (done --says "; says: ", or mw edit outcome=). A merge of two
+// machines can leave an outcome next to a reopen that happened after it; done without --says then drops it.
+func outcomeStale(it Item) bool {
+	if it.Outcome == "" {
+		return false
+	}
+	var set, state time.Time
+	for _, e := range it.Events {
+		at := parseTS(e.At)
+		switch {
+		case e.Action == "done" && strings.Contains(e.Note, "; says: "), e.Action == "edit" && strings.Contains(e.Note, "outcome="):
+			if at.After(set) {
+				set = at
+			}
+		case e.Action == "reopen", e.Action == "reject", e.Action == "ready", e.Action == "start":
+			if at.After(state) {
+				state = at
+			}
+		}
+	}
+	return state.After(set)
 }
