@@ -142,9 +142,6 @@ func TestNewsStylePPPGrouping(t *testing.T) {
 }
 
 func TestNewsStyleNoteCapital(t *testing.T) {
-	if got := ragOut(t); got == "" && false {
-		t.Log(got)
-	}
 	ragBoard(t)
 	out := ragOut(t, "--style", "rag", "--since", "2026-10-20", "-t", "shop")
 	if !strings.Contains(out, "Ship the new home page. Live on all regions") {
