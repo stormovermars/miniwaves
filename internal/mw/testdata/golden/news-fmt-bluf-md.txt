@@ -1,0 +1,10 @@
+**Needs a decision: 2 red, 2 amber: Shop: Checkout crashes on launch.**
+
+- 🔴 Shop: Checkout crashes on launch [node-a]
+- 🔴 Shop: Receipt email is empty
+- 🟠 Shop: Login screen flickers. Sent back: still flickers [node-b]
+- 🟠 Shop: Migrate the settings page
+- 🟢 Cart: Totals are rounded wrong
+- 🟢 Shop: Add dark mode
+- 🟢 Shop: Show order history
+- 🟢 Done: Shop: Ship the new home page. live on all regions, checked by hand and by test run

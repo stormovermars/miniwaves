@@ -675,10 +675,11 @@ Machine-load rules for every session on a shared machine (names and paths are ex
 The kit lock (mw init --kit coordinated) gates on load with MW_LOAD_MAX=N (poll MW_LOAD_POLL seconds, default 60; unset = no gate). See USAGE.md, "Machine load".`,
 		"news": `mw news [--job ID] [--full] [--format md|html|text|json] [--tenant SLUG] [-o PATH|-] [-j]
 mw news --job ID --release [--force] [--format ...] [-j]
-mw news --style bluf|rag [--since DATE|CURSOR] [-A|-t SLUG|--job ID] [--archived] [--format md|text]
+mw news --style bluf|rag|ppp [--since DATE|CURSOR] [-A|-t SLUG|--job ID] [--archived] [--format md|text|html|json] [-o PATH|-]
 --style prints a plain-language RAG list to stdout instead of the bulletin: red (blocked, or last event reject), amber
 (reopened or rejected once, or doing and stalled), green (other active items, and items done since --since; DATE is local
-time, a CURSOR is as in mw log --since). bluf adds a one-line bottom line first. Archived items and hidden (archived) tenants only with --archived.
+time, a CURSOR is as in mw log --since). bluf adds a one-line bottom line first; ppp is that line, then Done, Problems (red, amber) and
+Next (doing before ready), an empty section printing "Nothing.". md, text and html are readable; json has the keys style, bluf, counts, items. Archived items and hidden (archived) tenants only with --archived.
 Without --since, done means since the job's latest release, else the last 24 hours.
 The news bulletin of a job: one model (version 1: job, release, now, happened, next, metrics, summary) drawn as a
 70-column gopher-style bulletin (md = one fenced text block, html = <pre>, text) or printed as json. Without --release it

@@ -1,0 +1,84 @@
+{
+  "style": "ppp",
+  "bluf": "Needs a decision: 2 red, 2 amber: Shop: Checkout crashes on launch.",
+  "counts": {
+    "red": 2,
+    "amber": 2,
+    "green": 3,
+    "done": 1
+  },
+  "items": [
+    {
+      "tenant": "shop",
+      "id": "TSK-007",
+      "rag": "green",
+      "section": "done",
+      "text": "Shop: Ship the new home page. live on all regions, checked by hand and by test run",
+      "node": "",
+      "state": "done"
+    },
+    {
+      "tenant": "shop",
+      "id": "TSK-001",
+      "rag": "red",
+      "section": "problems",
+      "text": "Shop: Checkout crashes on launch",
+      "node": "node-a",
+      "state": "blocked"
+    },
+    {
+      "tenant": "shop",
+      "id": "TSK-003",
+      "rag": "red",
+      "section": "problems",
+      "text": "Shop: Receipt email is empty",
+      "node": "",
+      "state": "ready"
+    },
+    {
+      "tenant": "shop",
+      "id": "TSK-002",
+      "rag": "amber",
+      "section": "problems",
+      "text": "Shop: Login screen flickers. Sent back: still flickers",
+      "node": "node-b",
+      "state": "doing"
+    },
+    {
+      "tenant": "shop",
+      "id": "TSK-005",
+      "rag": "amber",
+      "section": "problems",
+      "text": "Shop: Migrate the settings page",
+      "node": "",
+      "state": "doing"
+    },
+    {
+      "tenant": "shop",
+      "id": "TSK-004",
+      "rag": "green",
+      "section": "next",
+      "text": "Shop: Add dark mode",
+      "node": "",
+      "state": "doing"
+    },
+    {
+      "tenant": "beta",
+      "id": "TSK-001",
+      "rag": "green",
+      "section": "next",
+      "text": "Cart: Totals are rounded wrong",
+      "node": "",
+      "state": "ready"
+    },
+    {
+      "tenant": "shop",
+      "id": "TSK-006",
+      "rag": "green",
+      "section": "next",
+      "text": "Shop: Show order history",
+      "node": "",
+      "state": "ready"
+    }
+  ]
+}

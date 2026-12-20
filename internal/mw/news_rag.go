@@ -36,6 +36,7 @@ type newsRag struct {
 	Done   bool   // a green line for an item done since the cursor
 	Text   string // plain-language line text, no "app | platform |" prefix
 	Node   string // the node that last touched the item, "?" when the board does not know
+	State  string // the item's state: doing, ready, blocked or done
 }
 
 // ragOpts says what the RAG list covers. With explicit false, "done since" is the news window (the previous
@@ -201,7 +202,7 @@ func ragOf(t *Tenant, it Item, o *ragOpts) (r newsRag, ok bool) {
 	if it.Kind == "wave" || it.Status == "inbox" {
 		return r, false
 	}
-	r = newsRag{Tenant: t.Slug, ID: it.ID, Node: itemNode(t, it)}
+	r = newsRag{Tenant: t.Slug, ID: it.ID, Node: itemNode(t, it), State: it.Status}
 	redo := 0
 	for _, e := range it.Events {
 		if e.Action == "reject" || e.Action == "reopen" {
@@ -342,47 +343,17 @@ func ragBLUF(rag []newsRag) string {
 	return fmt.Sprintf("On track with risks: %s: %s.", strings.Join(counts, ", "), text)
 }
 
-// renderRag draws the list: style bluf puts the BLUF line first, style rag is the list alone.
-func renderRag(m *newsModel, style, format string) string {
-	var b strings.Builder
-	if style == "bluf" {
-		line := ragBLUF(m.Rag)
-		if format == "md" {
-			line = "**" + line + "**"
-		}
-		b.WriteString(line + "\n")
-		if len(m.Rag) > 0 {
-			b.WriteString("\n")
-		}
-	}
-	for _, r := range m.Rag {
-		if format == "md" {
-			b.WriteString("- ")
-		}
-		b.WriteString(ragMarker[r.Rag] + " ")
-		if r.Done {
-			b.WriteString("Done: ")
-		}
-		b.WriteString(r.Text)
-		if r.Node != "" {
-			b.WriteString(" [" + r.Node + "]")
-		}
-		b.WriteString("\n")
-	}
-	return b.String()
-}
-
-// newsStyleCommand is mw news --style bluf|rag: one list over the chosen tenants, to stdout (md or text).
+// newsStyleCommand is mw news --style bluf|rag|ppp: one report over the chosen tenants, to stdout or -o PATH.
 func newsStyleCommand(path string, w *Workspace, o map[string]string) error {
 	style := o["style"]
-	if style != "bluf" && style != "rag" {
-		return fmt.Errorf("--style %q: use bluf or rag", style)
+	if style != "bluf" && style != "rag" && style != "ppp" {
+		return fmt.Errorf("--style %q: use bluf, rag or ppp", style)
 	}
 	format := value(o, "format", "md")
-	if format != "md" && format != "text" {
-		return fmt.Errorf("--style %s supports --format md or text for now (not %s)", style, format)
+	if format != "md" && format != "text" && format != "html" && format != "json" {
+		return fmt.Errorf("--format %q: use md, text, html or json", format)
 	}
-	for _, k := range []string{"out", "release", "force", "full", "width"} {
+	for _, k := range []string{"release", "force", "full", "width"} {
 		if o[k] != "" && o[k] != "false" {
 			return fmt.Errorf("--%s cannot be combined with --style (the style prints to stdout)", k)
 		}
@@ -431,7 +402,25 @@ func newsStyleCommand(path string, w *Workspace, o map[string]string) error {
 		opts.window = ragWindow(path, w, o["job"], opts.now)
 	}
 	m := buildNewsModel(w, newsPart{title: w.Name, tenants: tenants}, nil, newsWindow{rag: opts})
-	fmt.Print(renderRag(m, style, format))
+	content, err := renderRag(m, style, format)
+	if err != nil {
+		return err
+	}
+	if o["out"] == "" || o["out"] == "-" {
+		fmt.Print(content)
+		return nil
+	}
+	out, err := newsOutPath(path, filepath.Dir(path), o["out"])
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(out), 0755); err != nil {
+		return err
+	}
+	if err := writeFileAtomicMode(out, []byte(content), 0644); err != nil {
+		return err
+	}
+	fmt.Println("wrote", out)
 	return nil
 }
 

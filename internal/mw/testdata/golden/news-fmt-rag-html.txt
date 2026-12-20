@@ -1,0 +1,12 @@
+<article>
+<ul>
+<li>🔴 Shop: Checkout crashes on launch [node-a]</li>
+<li>🔴 Shop: Receipt email is empty</li>
+<li>🟠 Shop: Login screen flickers. Sent back: still flickers [node-b]</li>
+<li>🟠 Shop: Migrate the settings page</li>
+<li>🟢 Cart: Totals are rounded wrong</li>
+<li>🟢 Shop: Add dark mode</li>
+<li>🟢 Shop: Show order history</li>
+<li>🟢 Done: Shop: Ship the new home page. live on all regions, checked by hand and by test run</li>
+</ul>
+</article>

@@ -356,9 +356,10 @@ func TestNewsStyleErrors(t *testing.T) {
 	ragBoard(t)
 	for _, args := range [][]string{
 		{"--style", "loud"},
-		{"--style", "rag", "--format", "json"},
-		{"--style", "rag", "--format", "html"},
-		{"--style", "rag", "-o", "x.md"},
+		{"--style", "rag", "--format", "yaml"},
+		{"--style", "ppp", "-j"},
+		{"--style", "ppp", "--full"},
+		{"--style", "ppp", "--width", "60"},
 		{"--style", "rag", "--release"},
 		{"--style", "rag", "-A", "-t", "shop"},
 		{"--since", "2026-10-20"},

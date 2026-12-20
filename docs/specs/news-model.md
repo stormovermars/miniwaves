@@ -146,6 +146,22 @@ Alerts stay in the panes (per type, deduplicated, one path). A new release count
 - The news desk kit's tick keeps writing the draft. Releasing is never part of the tick.
 - The panes read `latest` and `N.json` from the releases folder. When no archive exists, they fall back to running `mw news --format json`.
 
+## RAG reports: `mw news --style bluf|rag|ppp`
+
+A plain-language report to stdout, or to `-o PATH` (`-o -` is stdout). `--release`, `--full`, `--width` and `-j` are refused. Formats: `md` (default), `text` (no markdown), `html` (an `<article>` fragment, all text escaped) and `json`.
+
+- `bluf`: the BLUF line, then the list. `rag`: the list alone. `ppp`: the BLUF line, then `Done`, `Problems` (red, then amber) and `Next` (green; doing before ready). An empty ppp section prints `Nothing.`.
+- json schema, keys in this order and never reordered:
+
+```
+{"style": "bluf|rag|ppp", "bluf": "...",
+ "counts": {"red": n, "amber": n, "green": n, "done": n},
+ "items": [{"tenant", "id", "rag": "red|amber|green", "section": "done|problems|next",
+            "text", "node", "state": "doing|ready|blocked|done"}]}
+```
+
+`green` counts active green items only; `done` counts items done since the cursor (rag green, section done). `items` is in printed order (red, amber, green; or Done, Problems, Next for ppp); `node` is "" when unknown; `items` is `[]` when empty.
+
 ## Tracker tickets: Jira, Linear and similar tools (Sir, 2026-10-22)
 
 An item can carry a ticket from the job's issue tracker. Wherever a ticket is shown, it is a real link.
