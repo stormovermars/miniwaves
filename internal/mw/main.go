@@ -34,7 +34,7 @@ var validOptions = map[string]bool{
 	"path": true, "body": true, "acceptance": true, "kind": true,
 	"status": true, "limit": true, "json": true, "all": true, "verbose": true,
 	"na": true, "wave": true, "by": true, "no-evidence": true, "evidence-gap": true, "workspace": true, "na-rest": true, "dry-run": true,
-	"since": true, "since-file": true, "follow": true, "exec": true, "poll": true, "kit": true, "job": true, "claim": true, "headless": true, "release": true, "full": true, "force": true, "older-than": true, "except": true, "prompt": true, "days": true, "html": true, "md": true, "out": true, "explain": true, "plugins": true, "ticket": true, "format": true, "width": true, "message": true, "on": true, "claude-session": true, "answerer": true, "to": true, "id": true, "resets": true, "changed": true, "cost": true, "item": true, "left": true, "node": true, "idle": true, "at": true, "accept": true, "action": true, "grep": true, "option": true, "reason": true, "with-children": true, "tokens": true, "model": true, "note": true, "event": true,
+	"since": true, "since-file": true, "follow": true, "exec": true, "poll": true, "kit": true, "job": true, "claim": true, "headless": true, "release": true, "full": true, "force": true, "older-than": true, "except": true, "prompt": true, "days": true, "html": true, "md": true, "out": true, "explain": true, "plugins": true, "ticket": true, "format": true, "width": true, "message": true, "on": true, "claude-session": true, "answerer": true, "to": true, "id": true, "resets": true, "changed": true, "cost": true, "item": true, "left": true, "node": true, "idle": true, "at": true, "accept": true, "action": true, "grep": true, "option": true, "reason": true, "with-children": true, "tokens": true, "model": true, "note": true, "event": true, "style": true,
 }
 
 // agentsHelp is `mw help agents`; the mw skill embeds the same text (TestHelpAgentsMatchesSkill).
@@ -673,6 +673,10 @@ Machine-load rules for every session on a shared machine (names and paths are ex
 The kit lock (mw init --kit coordinated) gates on load with MW_LOAD_MAX=N (poll MW_LOAD_POLL seconds, default 60; unset = no gate). See USAGE.md, "Machine load".`,
 		"news": `mw news [--job ID] [--full] [--format md|html|text|json] [--tenant SLUG] [-o PATH|-] [-j]
 mw news --job ID --release [--force] [--format ...] [-j]
+mw news --style bluf|rag [--since DATE|CURSOR] [-A|-t SLUG|--job ID] [--archived] [--format md|text]
+--style prints a plain-language RAG list to stdout instead of the bulletin: red (blocked, or last event reject), amber
+(reopened or rejected once, or doing and stalled), green (other active items, and items done since --since; DATE is local
+time, a CURSOR is as in mw log --since). bluf adds a one-line bottom line first. Archived items and tenants only with --archived.
 The news bulletin of a job: one model (version 1: job, release, now, happened, next, metrics, summary) drawn as a
 70-column gopher-style bulletin (md = one fenced text block, html = <pre>, text) or printed as json. Without --release it
 is the draft since the latest release (release.number null). Default: every job, one file each at <news.out>/status.md

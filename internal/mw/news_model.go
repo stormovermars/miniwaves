@@ -192,6 +192,8 @@ type newsModel struct {
 	// Full is set by --full: no list is capped. TrimmedRows (only with Full) counts the rows the 1 MB guard still dropped.
 	Full        bool `json:"full,omitempty"`
 	TrimmedRows int  `json:"trimmed_rows,omitempty"`
+	// Rag is the per-item RAG list of mw news --style (news_rag.go). Never part of the json model or a release.
+	Rag []newsRag `json:"-"`
 }
 
 // ---- metrics ----
@@ -628,7 +630,8 @@ type newsWindow struct {
 	prev     *newsModel
 	prevNum  *int
 	releases []int
-	full     bool // --full: no per-list caps (the 200-character item text and the 1 MB guard stay)
+	full     bool     // --full: no per-list caps (the 200-character item text and the 1 MB guard stay)
+	rag      *ragOpts // --style: also derive the RAG list (nil: not computed, the model is unchanged)
 }
 
 // buildNewsModel computes the model for one job. Everything in it is a function of the board, the metrics
@@ -1067,6 +1070,9 @@ func buildNewsModel(w *Workspace, p newsPart, metrics *newsMetrics, win newsWind
 	}
 	m.Release.Changes += changed
 	m.Summary = newsClean(p.summary, true)
+	if win.rag != nil {
+		m.Rag = buildRag(w, p.tenants, win.rag, since)
+	}
 	newsGuardSize(m)
 	return m
 }

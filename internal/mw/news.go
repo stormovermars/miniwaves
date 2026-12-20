@@ -244,8 +244,16 @@ func newsCommand(path string, w *Workspace, args []string) error {
 	if len(pos) != 0 {
 		return fmt.Errorf("unexpected argument %q", pos[0])
 	}
-	if err := allowOptions(o, "job", "format", "out", "json", "width", "release", "force", "tenant", "full"); err != nil {
+	if err := allowOptions(o, "job", "format", "out", "json", "width", "release", "force", "tenant", "full", "style", "since", "all", "archived"); err != nil {
 		return err
+	}
+	if _, styled := o["style"]; styled {
+		return newsStyleCommand(path, w, o)
+	}
+	for _, k := range []string{"since", "all", "archived"} {
+		if _, set := o[k]; set {
+			return fmt.Errorf("--%s is only for --style", k)
+		}
 	}
 	format := value(o, "format", "md")
 	if format != "md" && format != "html" && format != "text" && format != "json" {

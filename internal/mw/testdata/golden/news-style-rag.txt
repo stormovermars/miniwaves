@@ -1,0 +1,8 @@
+🔴 Checkout crashes on launch [node-a]
+🔴 Receipt email is empty [?]
+🟠 still flickers [node-b]
+🟠 Migrate the settings page [?]
+🟢 Totals are rounded wrong [?]
+🟢 Add dark mode [?]
+🟢 Show order history [?]
+🟢 Done: live on all regions, checked by hand and by test run [?]
