@@ -232,6 +232,8 @@ type briefDoc struct {
 	Cited          string      `json:"evidence_cited,omitempty"`
 	Evidence       []string    `json:"evidence,omitempty"`
 	Children       []itemBrief `json:"children"`
+	Plain          string      `json:"plain,omitempty"`
+	Outcome        string      `json:"outcome,omitempty"`
 	Note           string      `json:"note,omitempty"`
 	Notes          []string    `json:"notes"`
 	Judged         string      `json:"judged,omitempty"`
@@ -308,7 +310,7 @@ func briefOf(w *Workspace, t *Tenant, it Item, verbose bool) briefDoc {
 	a, src := acceptanceSource(t, it)
 	d := briefDoc{ID: it.ID, Type: it.Kind, State: it.Status, Title: compactText(it.Title, 72), Ticket: it.Ticket, Parent: it.Parent,
 		Wave: it.Wave, Session: it.Assignee, Body: it.Body, Acceptance: strings.TrimSpace(a),
-		Children: []itemBrief{}, Note: it.Note, Notes: []string{}, Judged: it.Judged, By: it.By, JudgedBy: it.JudgedBy,
+		Children: []itemBrief{}, Plain: it.Plain, Outcome: it.Outcome, Note: it.Note, Notes: []string{}, Judged: it.Judged, By: it.By, JudgedBy: it.JudgedBy,
 		Attempts: it.Attempts, Evidence: it.Evidence}
 	if src != "" && src != it.ID {
 		d.AcceptanceFrom = src
@@ -380,6 +382,12 @@ func printBriefFull(d briefDoc, verbose, full bool) {
 	}
 	if d.Judged != "" || d.By != "" || d.JudgedBy != "" || d.Attempts > 0 {
 		fmt.Printf("judged: %s  by: %s  accepted-by: %s  attempts: %d\n", orDash(d.Judged), orDash(d.By), orDash(d.JudgedBy), d.Attempts)
+	}
+	if d.Plain != "" {
+		fmt.Println("plain:", d.Plain)
+	}
+	if d.Outcome != "" {
+		fmt.Println("outcome:", d.Outcome)
 	}
 	if d.Note != "" {
 		fmt.Println("note:", d.Note)

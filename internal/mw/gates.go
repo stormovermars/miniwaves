@@ -483,10 +483,11 @@ func editCommand(path string, w *Workspace, args []string) error {
 		return err
 	}
 	if len(pos) < 1 {
-		return errors.New("usage: mw edit ID [-c TEXT] [-b TEXT] [-p PARENT|-] [ticket=KEY] [node=NAME|any|-] [cost=N|-] [-t SLUG]")
+		return errors.New("usage: mw edit ID [-c TEXT] [-b TEXT] [-p PARENT|-] [ticket=KEY] [node=NAME|any|-] [cost=N|-] [plain=TEXT|-] [outcome=TEXT|-] [-t SLUG]")
 	}
 	ticket, hasT := "", false
 	node, hasN, cost, hasCost := "", false, "", false
+	plain, hasPlain, outcome, hasOutcome := "", false, "", false
 	for _, kv := range pos[1:] {
 		k, v, ok := strings.Cut(kv, "=")
 		switch {
@@ -496,8 +497,12 @@ func editCommand(path string, w *Workspace, args []string) error {
 			node, hasN = strings.TrimSpace(v), true
 		case ok && k == "cost":
 			cost, hasCost = strings.TrimSpace(v), true
+		case ok && k == "plain":
+			plain, hasPlain = strings.TrimSpace(v), true
+		case ok && k == "outcome":
+			outcome, hasOutcome = strings.TrimSpace(v), true
 		default:
-			return fmt.Errorf("unexpected argument %q (only ticket=KEY, node=NAME|any|-, cost=N|-; ticket= clears it)", kv)
+			return fmt.Errorf("unexpected argument %q (only ticket=KEY, node=NAME|any|-, cost=N|-, plain=TEXT|-, outcome=TEXT|-; ticket= clears it)", kv)
 		}
 	}
 	pos = pos[:1]
@@ -516,8 +521,8 @@ func editCommand(path string, w *Workspace, args []string) error {
 	_, hasC := o["acceptance"]
 	_, hasB := o["body"]
 	_, hasP := o["parent"]
-	if !hasC && !hasB && !hasP && !hasT && !hasN && !hasCost {
-		return errors.New("mw edit needs -c TEXT (acceptance), -b TEXT (body), -p PARENT|- (parent), ticket=KEY, node=NAME|any|- and/or cost=N|-")
+	if !hasC && !hasB && !hasP && !hasT && !hasN && !hasCost && !hasPlain && !hasOutcome {
+		return errors.New("mw edit needs -c TEXT (acceptance), -b TEXT (body), -p PARENT|- (parent), ticket=KEY, node=NAME|any|-, cost=N|-, plain=TEXT|- and/or outcome=TEXT|-")
 	}
 	if hasN {
 		if node, err = checkRoute(node); err != nil {
@@ -576,6 +581,20 @@ func editCommand(path string, w *Workspace, args []string) error {
 	if hasCost {
 		it.Cost = costN
 		what = append(what, "cost="+orDash(cost))
+	}
+	if hasPlain {
+		if plain == "-" {
+			plain = ""
+		}
+		it.Plain = plain
+		what = append(what, "plain="+orDash(plain))
+	}
+	if hasOutcome {
+		if outcome == "-" {
+			outcome = ""
+		}
+		it.Outcome = outcome
+		what = append(what, "outcome="+orDash(outcome))
 	}
 	if hasC {
 		it.Acceptance = o["acceptance"]

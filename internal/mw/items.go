@@ -627,7 +627,7 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 	}
 	allowed := []string{"tenant", "session", "json"} // -j only shapes errors (code field); success prints the same line
 	if command == "done" {
-		allowed = append(allowed, "no-evidence", "tokens", "model")
+		allowed = append(allowed, "no-evidence", "tokens", "model", "says")
 	}
 	if command == "reopen" {
 		allowed = append(allowed, "message")
@@ -854,8 +854,12 @@ func applyMove(path string, w *Workspace, command string, args []string) (*Tenan
 	}
 	if command == "ready" || command == "start" || command == "reopen" {
 		it.Judged, it.JudgedBy, it.Evidence = "", "", nil
+		it.Outcome = "" // what a done row meant belongs to that close, not to the reopened row
 	}
 	if to == "done" {
+		if says := strings.TrimSpace(o["says"]); says != "" {
+			it.Outcome = says
+		}
 		it.By, it.JudgedBy, it.Evidence, it.Judged = actor, "", evidence, ""
 		if !judgeOn && it.Kind != "prompt" {
 			it.Judged = "ungated"

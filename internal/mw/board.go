@@ -47,6 +47,8 @@ type Item struct {
 	Events       []Event  `json:"events,omitempty"`        // activity log, appended by every state-changing command
 	Ticket       string   `json:"ticket,omitempty"`        // optional tracker ticket in canonical form (see tracker.go)
 	Node         string   `json:"node,omitempty"`          // route: the node that may take it, or any (mw edit ID node=)
+	Plain        string   `json:"plain,omitempty"`         // optional human title for reports (mw edit ID plain=TEXT)
+	Outcome      string   `json:"outcome,omitempty"`       // optional human result of a done row (mw done ... --says TEXT, mw edit ID outcome=TEXT)
 	Cost         int      `json:"cost,omitempty"`          // optional estimate in thousands of tokens (mw edit ID cost=N)
 	StartedOn    string   `json:"started_on,omitempty"`    // the node that started it (set by mw start when node.name is set)
 	ArchivedFrom string   `json:"archived_from,omitempty"` // archive file only: the state before mw archive ID (empty = done, bulk archive)
@@ -79,7 +81,7 @@ func (it *Item) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
-var itemJSONKeys = []string{"id", "kind", "title", "status", "parent", "wave", "session", "body", "acceptance", "note", "notes", "steps", "evidence", "judged", "by", "judged_by", "attempts", "events", "ticket", "node", "cost", "started_on", "archived_from", "archived_at", "created", "updated"}
+var itemJSONKeys = []string{"id", "kind", "title", "status", "parent", "wave", "session", "body", "acceptance", "note", "notes", "steps", "evidence", "judged", "by", "judged_by", "attempts", "events", "ticket", "node", "plain", "outcome", "cost", "started_on", "archived_from", "archived_at", "created", "updated"}
 
 // MarshalJSON writes the known fields, then the kept unknown ones.
 func (it Item) MarshalJSON() ([]byte, error) {

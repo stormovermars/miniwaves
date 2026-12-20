@@ -34,7 +34,7 @@ var validOptions = map[string]bool{
 	"path": true, "body": true, "acceptance": true, "kind": true,
 	"status": true, "limit": true, "json": true, "all": true, "verbose": true,
 	"na": true, "wave": true, "by": true, "no-evidence": true, "evidence-gap": true, "workspace": true, "na-rest": true, "dry-run": true,
-	"since": true, "since-file": true, "follow": true, "exec": true, "poll": true, "kit": true, "job": true, "claim": true, "headless": true, "release": true, "full": true, "force": true, "older-than": true, "except": true, "prompt": true, "days": true, "html": true, "md": true, "out": true, "explain": true, "plugins": true, "ticket": true, "format": true, "width": true, "message": true, "on": true, "claude-session": true, "answerer": true, "to": true, "id": true, "resets": true, "changed": true, "cost": true, "item": true, "left": true, "node": true, "idle": true, "at": true, "accept": true, "action": true, "grep": true, "option": true, "reason": true, "with-children": true, "tokens": true, "model": true, "note": true, "event": true, "style": true,
+	"since": true, "since-file": true, "follow": true, "exec": true, "poll": true, "kit": true, "job": true, "claim": true, "headless": true, "release": true, "full": true, "force": true, "older-than": true, "except": true, "prompt": true, "days": true, "html": true, "md": true, "out": true, "explain": true, "plugins": true, "ticket": true, "format": true, "width": true, "message": true, "on": true, "claude-session": true, "answerer": true, "to": true, "id": true, "resets": true, "changed": true, "cost": true, "item": true, "left": true, "node": true, "idle": true, "at": true, "accept": true, "action": true, "grep": true, "option": true, "reason": true, "with-children": true, "tokens": true, "model": true, "note": true, "event": true, "style": true, "says": true,
 }
 
 // agentsHelp is `mw help agents`; the mw skill embeds the same text (TestHelpAgentsMatchesSkill).
@@ -618,7 +618,9 @@ Example: mw add task "Build index" -p STR-001`,
 Change an item's acceptance (-c), body (-b) and/or parent (-p; "-" clears; kind hierarchy and
 cycles are enforced, waves are not parents: use mw wave add). A session may set -c only while
 the acceptance is empty (drafting); changing a non-empty acceptance is humans only.
-node=NAME|any|- routes the row (see mw help node); cost=N|- sets an estimate in thousands of tokens.`,
+node=NAME|any|- routes the row (see mw help node); cost=N|- sets an estimate in thousands of tokens.
+plain=TEXT|- sets a short human title that mw news --style bluf|rag prints instead of the derived one, as it is (no app prefix);
+outcome=TEXT|- sets what a done row means for a human (mw done ID ... --says TEXT sets it too). "-" or an empty value clears either.`,
 		"node": `mw node set NAME
 mw node beat [working|idle|blocked|off] [--item ID] [-m TEXT] [--left PCT] [--resets TIME]
 Nodes are the computers that work one shared board. set stores this computer's name per user (setting node.name, never on the board).
@@ -804,8 +806,9 @@ registered on first use, with role ROLE when -a is given. Without -s/MW_SESSION 
 Mark work blocked and record the required reason. Without --on the item waits for a human (the status line counts it
 as N, needs you); --on ID names the open item it waits for (counted as B, blocked); a done item is refused. When that item is final
 (done, and accepted when the judge gate is on; a wave: closed) the blocked item returns to ready with an event naming it.`,
-		"done": `mw done ID VERIFICATION... [--evidence PATH]... [--no-evidence REASON] [-t SLUG] [-s NAME]
-Complete work with evidence. --evidence copies the files (or a folder's files) into
+		"done": `mw done ID VERIFICATION... [--evidence PATH]... [--no-evidence REASON] [--says TEXT] [-t SLUG] [-s NAME]
+Complete work with evidence. --says TEXT sets the row's outcome, the plain-language line mw news --style prints for it
+("File Manager 0.5.5 is live"); mw edit ID outcome=TEXT|- changes it later, and reopening clears it. --evidence copies the files (or a folder's files) into
 <evidence>/<tenant>/<ID>/ before the gate check, so done is one command. One path per --evidence (also --evidence=PATH), repeat the flag for more; a word after the path is a note. Parents cannot close while children remain open.
 With the evidence gate on, <evidence>/<tenant>/<ID>/ must hold a non-empty file
 (not a dotfile, Thumbs.db or desktop.ini); --no-evidence REASON records a note instead.`,
@@ -927,7 +930,7 @@ Usage:
   mw get-prompt session NAME [-t SLUG] [-a ROLE] [--headless] [-j]
   mw get-prompt dispatcher|coach|newsdesk|fleet-coordinator [NAME] [--job ID] [-j]
   mw add KIND TITLE... [-t SLUG] [-p ID] [-w WAVE] [-b TEXT] [-c TEXT] [--ticket KEY] [--node NAME|any] [--cost N]
-  mw edit ID [-c TEXT] [-b TEXT] [-p PARENT|-] [ticket=KEY] [node=NAME|any|-] [cost=N|-]
+  mw edit ID [-c TEXT] [-b TEXT] [-p PARENT|-] [ticket=KEY] [node=NAME|any|-] [cost=N|-] [plain=TEXT|-] [outcome=TEXT|-]
   mw fleet [-t SLUG] [-j] [--changed]  per-node view of a shared board
   mw merge-file BASE OURS THEIRS [PATH]  git merge driver for shared boards (USAGE.md, "Fleets")
   mw node set NAME | beat [STATE] [--item ID] [-m TEXT] [--left PCT] [--resets TIME]
@@ -947,7 +950,7 @@ Usage:
   mw reopen ID [-t SLUG] [-s NAME] [-m REASON]
   mw start ID [-t SLUG] [-s NAME] [-a ROLE]
   mw block ID REASON... [--on ID] [-t SLUG] [-s NAME]
-  mw done ID VERIFICATION... [--evidence PATH]... [--no-evidence REASON] [-t SLUG] [-s NAME]
+  mw done ID VERIFICATION... [--evidence PATH]... [--no-evidence REASON] [--says TEXT] [-t SLUG] [-s NAME]
   mw log [-t SLUG | -A] [-n N] [-j] | mw log [-t SLUG | -A] --since CURSOR|start [-j]
   mw wave create|add|remove|step|unstep|show|list|close ...  (mw help wave)
   mw next [-t SLUG] [-s NAME] [-k KIND] [--node NAME] [-j] [-v] | mw next --claim [-s NAME] [-a ROLE] [-j] [--prompt]

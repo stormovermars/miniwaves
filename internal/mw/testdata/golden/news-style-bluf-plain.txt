@@ -1,0 +1,9 @@
+**Needs a decision: 2 red, 2 amber: Checkout crashes when the app opens.**
+
+- 🔴 Checkout crashes when the app opens [node-a]
+- 🔴 Shop: Receipt email is empty
+- 🟠 Shop: Login screen flickers. Sent back: still flickers [node-b]
+- 🟠 Shop: Migrate the settings page
+- 🟢 Dark mode is being added
+- 🟢 Shop: Show order history
+- 🟢 Done: The new home page is live

@@ -145,8 +145,16 @@ var ragNoteLabels = map[string]string{"reject": "Sent back: ", "block": "Blocked
 // ragText is one self-contained line: "App: title", then ". note" when a short note exists (the state
 // event's note, else the item's Note, else its Body).
 func ragText(t *Tenant, it Item, actions ...string) string {
-	app, title := ragApp(t, it.Title)
-	line := app + ": " + compactText(strings.TrimRight(title, ".!"), newsItemText)
+	if o := strings.TrimSpace(it.Outcome); o != "" && it.Status == "done" {
+		return compactText(strings.TrimRight(o, ".!"), newsItemText) // what the row meant, as written
+	}
+	var line string
+	if p := strings.TrimSpace(it.Plain); p != "" {
+		line = compactText(strings.TrimRight(p, ".!"), newsItemText) // as written: no app prefix
+	} else {
+		app, title := ragApp(t, it.Title)
+		line = app + ": " + compactText(strings.TrimRight(title, ".!"), newsItemText)
+	}
 	for _, a := range actions {
 		if e, ok := lastEvent(it, a); ok {
 			if n := ragShort(e.Note); n != "" {
